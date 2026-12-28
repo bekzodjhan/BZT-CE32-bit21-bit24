@@ -1,0 +1,17 @@
+format,check,n,violations,note
+a21h,class_order,200000,0,"within a class, code order is value order"
+a21h,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21h,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21h,random_codes,200000,0,decode is total over 2^32
+a21h_n9,class_order,200000,0,"within a class, code order is value order"
+a21h_n9,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21h_n9,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21h_n9,random_codes,200000,0,decode is total over 2^32
+a21,class_order,200000,0,"within a class, code order is value order"
+a21,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21,random_codes,200000,0,decode is total over 2^32
+a21_fix,class_order,200000,0,"within a class, code order is value order"
+a21_fix,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21_fix,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21_fix,random_codes,200000,0,decode is total over 2^32

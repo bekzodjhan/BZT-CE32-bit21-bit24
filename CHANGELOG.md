@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.3.0 — 2026-12-28
+
+The v1 pass: the approved configuration is implemented, measured end to end and written up as
+one evidence package in `results/ce32_v1/`. Four defects found, three of them in code the
+previous passes had called verified.
+
+### Added
+* `bzt_ce32/v1.py` — the v1 registry: `a21h`, `a21h_n9` (the two configurations in scope),
+  `a21`, `a21_fix`, `a21_n9`, `a21_fix_n9`, `p24_oracle`, `posit32_es2`, `q16.16`.
+* `benchmarks/v1_inputs.py`, `v1_accuracy.py`, `v1_special.py`, `v1_speed.py`, `v1_memory.py`,
+  `v1_ordering.py`, `v1_report.py` → `results/ce32_v1/{accuracy,accuracy_by_binade,
+  accuracy_by_gap,special,oracle_check,speed,memory,ordering,tables}.csv|md`.
+* `results/ce32_v1/REPORT.md` — the v1 report: layouts, formulas, the four defects, accuracy,
+  speed, value set, special values, ordering, ML, verdict, reproduction, open problems.
+* `results/ce32_v1/exhaustive_v1.csv` — all six formats over all 2^32 codes, 8 shards each.
+* `csrc/gen_vectors_v1.py` — 263,886 vectors, ~260,000 of them *exact grid points* (decode a
+  code, require that value to re-encode to the same code). `csrc/selftest_v1.c` checks them.
+* SPECIFICATION §17 — the v1 conformance record: both configurations, the five rules v1 had to
+  state explicitly, and the evidence table.
+
+### Fixed
+* **F-13** — the Python hybrid encoder returned `+inf` for every input below `2^-148`
+  (underflow was implemented as overflow). Now signed zero; pinned by
+  `test_underflow_goes_to_signed_zero_not_infinity`.
+* **F-14** — `HybridFormat.decode_f64` dropped the sign of zero. Now preserved.
+* **F-15** — the A21H distinct-value count in the 1.2.0 notes (8.30e9) was 2.7× too high. The
+  exhaustive sweep gives **2,965,110,783** (69 % of binary32's 4,278,190,080). The estimate is
+  retracted everywhere and replaced by the enumeration.
+* **F-16** — `bf_encode_hybrid` seeded its hull refinement with the *uniform* candidate's
+  error, so an exact hull code could be replaced by a worse neighbour (`16 + 2^-32` encoded as
+  `0x0400ffff` instead of `0x04010000`). One-word fix, present since 1.1.0; the pre-fix binary
+  fails 1,371 of the new vectors, the fixed one none.
+* `csrc/exhaustive.c` — hybrid-aware INF class handling (class 10 is the uniform ring, not
+  "reserved"), per-class grid selection in the below-double span test, and a `ring_uniform`
+  counter. Without these the hybrid sweep aborted and mis-classified 100M+ codes.
+* `benchmarks/v1_memory.py` — `log2` overflow on `Fraction` ratios and a format-string bug.
+
+### Changed
+* `benchmarks/ml_workloads.py` re-run with the fixed encoder (`results/ml.csv`, copied to
+  `results/ce32_v1/ml.csv`). The ML verdict is unchanged: A21H stores competitively (1.36e-7
+  vs binary32's 1.58e-7 on `dot_prices`) and accumulates 3.8× worse (2.80e-6 vs 7.29e-7).
+* `benchmarks/v1_inputs.py` — `binade_1p5` (always exact, useless as a binade table) replaced
+  by `binade_1p1`, and `grid_midpoints` split into `hull_midpoints` / `uniform_midpoints` so
+  the 2^-23 worst case is actually exercised.
+* README: v1.3.0 status, the v1 configuration, the corrected value count, the v1 commands.
+* Tests: 277.
+
 ## 1.2.0 — 2026-12-28
 
 Deep-analysis pass: proved (not sampled) error bounds, a bit-budget sweep that derives the

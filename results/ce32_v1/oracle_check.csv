@@ -1,0 +1,3 @@
+check,n,mismatches,first
+p24_decode_vs_hardware_f32,200020,0,-
+p24_encode_vs_hardware_f32,20000,0,-

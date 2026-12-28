@@ -238,6 +238,10 @@ A21_FIX = AdaptiveFormat("a21_fix", E=8, M=21, N=7, F=22, grid="fix")
 A22_FIX = AdaptiveFormat("a22_fix", E=7, M=22, N=6, F=23, grid="fix")
 A23_FIX = AdaptiveFormat("a23_fix", E=6, M=23, N=5, F=24, grid="fix")
 A21_HULL = A21                      # historical alias (same object)
+# v1 alternative configuration (docs/DESIGN_v1_proposal.md §3.7): same 29-bit payload split
+# with a wider zone. E=10, M=19, N=9, F=20 -> [1,512), uniform floor 2^-21, hull 2^-17.
+A21_N9 = AdaptiveFormat("a21_n9", E=10, M=19, N=9, F=20, grid="hull_flt")
+A21_FIX_N9 = AdaptiveFormat("a21_fix_n9", E=10, M=19, N=9, F=20, grid="fix")
 A21_HULL_S4 = AdaptiveFormat("a21_s4", E=8, M=21, N=7, F=22, grid="hull_flt", hull_s=4)
 A21_HULL_S6 = AdaptiveFormat("a21_s6", E=8, M=21, N=7, F=22, grid="hull_flt", hull_s=6)
 
@@ -257,12 +261,14 @@ class HybridFormat:
     the near-integer region. It dominates both parent grids pointwise (docs/findings F-08).
     """
 
-    name = "a21h"
-
-    def __init__(self, base=None):
+    def __init__(self, base=None, uniform=None, name="a21h"):
         self.base = base or A21
+        self.uniform = uniform or A21_FIX
+        self.name = name
         self.N, self.F, self.M = self.base.N, self.base.F, self.base.M
         self.hull_s, self.zone, self.E = self.base.hull_s, self.base.zone, self.base.E
+        if (self.uniform.N, self.uniform.F, self.uniform.M) != (self.N, self.F, self.M):
+            raise ValueError("hybrid parents must share the payload split")
 
     def _candidates(self, a: Fraction):
         cands = []
@@ -272,7 +278,7 @@ class HybridFormat:
         if 1 <= a < self.zone:
             for payload, value in self.base._ring_candidates(a):
                 cands.append(((RING << CLASS_SHIFT) | payload, value))
-            for payload, value in A21_FIX._ring_candidates(a):
+            for payload, value in self.uniform._ring_candidates(a):
                 cands.append(((2 << CLASS_SHIFT) | payload, value))
         return cands
 
@@ -286,9 +292,14 @@ class HybridFormat:
         a = abs(a0)
         if a == 0:
             return sign
+        # Overflow and underflow must be told apart before the candidate list is built:
+        # `_body` returns None only above the largest finite value, while an empty candidate
+        # list means BODY rounded to zero, i.e. underflow to +-0 (F-13).
+        if self.base._body(a) is None:
+            return sign | CANON_INF
         cands = self._candidates(a)
         if not cands:
-            return sign | CANON_INF
+            return sign
         best = min(cands, key=lambda cv: (abs(cv[1] - a), (cv[0] >> CLASS_SHIFT) & 3, cv[0]))
         return sign | best[0]
 
@@ -302,13 +313,15 @@ class HybridFormat:
         if cls == 2:                                       # 10: uniform ring, payload 0 = inf
             if payload == 0:
                 return sign * math.inf
-            return sign * A21_FIX.decode_frac(payload)     # payload carries class 00
+            return sign * self.uniform.decode_frac(payload)  # payload carries class 00
         if cls == BODY:                                    # 01
             return sign * self.base.decode_frac(payload | (BODY << CLASS_SHIFT))
         return self.base.decode_frac(code)                 # 00: hull ring (sign is in the code)
 
     def decode_f64(self, code: int) -> float:
         v = self.decode_frac(code)
+        if isinstance(v, Fraction) and v == 0:
+            return -0.0 if code & SIGN else 0.0     # Fraction cannot carry a signed zero
         return float(v)
 
     def quantize(self, x):
@@ -320,3 +333,7 @@ class HybridFormat:
 
     def roundtrip(self, x):
         return self.decode_frac(self.encode_frac(x))
+
+
+A21H = HybridFormat()                                        # N=7 headline (SPEC §8A)
+A21H_N9 = HybridFormat(A21_N9, A21_FIX_N9, name="a21h_n9")   # N=9 measured alternative

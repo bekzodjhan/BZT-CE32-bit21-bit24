@@ -489,3 +489,63 @@ reports `redundant_zero = 2` per format over all 2^32 codes with `noncanonical =
 Consequence for storage: `decode` is total and lossless on *values*, not on *codes* — two codes
 map to the same value, so code equality is not value equality.
 
+
+---
+
+## 17. v1 conformance record (1.3.0)
+
+The v1 brief fixed the configuration. This section is the part of the specification that v1
+adds or corrects; everything above still applies to the plain A-formats and is unchanged.
+
+### 17.1 The two configurations in scope
+
+| | **A21H (N=7)** — the format | A21H (N=9) — the alternative |
+|---|---|---|
+| layout | `s` 1 · `class` 2 · payload 29 | same |
+| BODY | `E` 8 · `m` 21, bias 127 | `E` 10 · `m` 19, bias 511 |
+| RING | `n` 7 · `r` 22, `F` 22 | `n` 9 · `r` 20, `F` 20 |
+| zone | `[1, 128)` | `[1, 512)` |
+| in-zone bound | `min(2^-23, d·2^-17)` | `min(2^-21, d·2^-15)` |
+| min subnormal | `2^-147` | `2^-529` |
+| max finite | `(2-2^-21)·2^127` | `(2-2^-19)·2^511` |
+| distinct finite values | **2,965,110,783** | 3,004,104,703 |
+
+Class field, both configurations: `00` = RING on the hull grid, `01` = BODY, `10` = RING on
+the uniform grid with payload 0 reserved for ±Infinity, `11` = NaN. The class is a *choice the
+encoder makes per value* (smallest exact error, ties by class rank then code), not a mode the
+user selects.
+
+### 17.2 Rules that v1 had to state explicitly
+
+1. **Underflow is not overflow.** An input whose magnitude is below the smallest subnormal
+   encodes to **signed zero**, never to infinity. Only an input that rounds above the largest
+   finite value becomes infinity. (Python reference defect F-13.)
+2. **`decode_f64` preserves the sign of zero.** `Fraction` has no signed zero, so the float
+   API must restore the sign from the code bit; `decode_frac` (rational) cannot represent it
+   and is documented as returning `0`. (Defect F-14.)
+3. **Duplicate encodings exist and are legal.** Where the hull grid lands on the uniform grid
+   both codes decode to the same value; the canonical code is the one the encoder emits
+   (lowest class rank). A21H has 205,783,040 such duplicate codes; a decoder must accept them,
+   an encoder must never emit them. (This is why the value count is 69 % of binary32, not 97 %;
+   the 1.2.0 estimate was wrong — F-15.)
+4. **The encoder is nearest-rounding in exact arithmetic.** A hull code that is exact must
+   survive re-encoding; an implementation that approximates the grid inverse must refine over
+   the code neighbourhood *seeded with that candidate's own error*, not with another
+   candidate's. (C fast-path defect F-16.)
+5. **`u(r) = 0` for `r = 0`** in the hull grid (a canonical zero offset), so the ring `n = 0`
+   never encodes and `n ≥ 1` always holds for canonical ring codes.
+
+### 17.3 Conformance evidence
+
+| claim | evidence |
+|---|---|
+| every one of the 2^32 codes decodes to exactly the documented value | `results/ce32_v1/exhaustive_v1.csv`: 0 canonicality defects, 2 redundant zeros, 0 monotonicity violations per class, for all six formats |
+| the value counts above | same file, `canonical + below_double_resolution + 1` |
+| the bounds `min(2^-23, d·2^-17)` and `2^-21·|x|` | `results/ce32_v1/accuracy.csv` (`uniform_midpoints` = 2^-23, `binade_1p1`) and `results/worst_case*.csv` (exact supremum) |
+| special values, signed zero, overflow, underflow | `results/ce32_v1/special.csv`, `results/ce32_v1/oracle_check.csv` |
+| the C fast path equals the Python reference | `csrc/gen_vectors_v1.py` → 263,886 vectors (≈260,000 of them exact grid points), 0 mismatches |
+| ordering and reliability | `results/ce32_v1/ordering.csv` |
+| speed and memory | `results/ce32_v1/speed.csv`, `results/ce32_v1/memory.csv` |
+
+`results/ce32_v1/REPORT.md` is the narrative version of this table, including where A21H
+*loses* to binary32 (uniform `[−1,1]`, `|x| ≥ 128`, arithmetic, encode time).

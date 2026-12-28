@@ -211,3 +211,88 @@ than the code's value — a below-double-resolution case (L-3). The verifier's h
 (`gap < 2^(e-34)`) only covered the A21/A22 geometry; it is now an exact bit-span test
 (`highest bit of the nucleus` to `lowest bit of u` must fit in 53 bits), and all four formats
 report `noncanonical = 0, redundant_zero = 2` over every one of the 2^32 codes.
+
+---
+
+# v1 pass (1.3.0) — the approved configuration, and four defects it exposed
+
+The v1 brief fixed the configuration (A21H with N=7 as the format, N=9 as a measured
+alternative, P24 demoted to the binary32 oracle) and asked for the special-value, accuracy,
+speed, memory and monotonicity evidence to be regenerated as one self-contained set in
+`results/ce32_v1/`. Writing that evidence found four defects, three of them in code that the
+1.1/1.2 passes had already declared verified.
+
+### F-13 — the Python hybrid encoder returned +inf for every input that underflows
+
+```python
+A21H.encode_frac(Fraction(1, 2**148))   # 1.1.0/1.2.0: 0x40000000 (+inf)
+                                        # 1.3.0:       0x00000000 (+0)
+```
+
+`HybridFormat.encode_frac` built its candidate list and, when the list came back empty,
+answered `sign | CANON_INF`. The list is empty in exactly one case: BODY rounded the input to
+zero (underflow), because `_candidates` deliberately drops a BODY candidate whose value is 0.
+So every input below 2^-148 became infinity — a silent, catastrophic direction error, and one
+that also made the Python reference disagree with the C fast path (which was right). Fixed by
+asking `_body` directly: `None` means overflow, an empty candidate list means underflow.
+Pinned by `test_underflow_goes_to_signed_zero_not_infinity`.
+
+Why the 1.2.0 sweep missed it: the vector generator (`csrc/gen_vectors.py`) only emitted
+values in `[-200, 200]` and never emitted a single vector for `a21h` at all — the hybrid
+encoder had never been compared against Python over a vector file. Both gaps are closed:
+`csrc/gen_vectors_v1.py` covers 2^-160 to 2^308, both configurations, and every class.
+
+### F-14 — the hybrid `decode_f64` dropped the sign of zero
+
+`Fraction` has no signed zero, so `float(decode_frac(0x80000000))` is `+0.0`. `AdaptiveFormat`
+already restored the sign from the code; `HybridFormat.decode_f64` did not, so `-0` decoded as
+`+0` on the float-facing API. Fixed the same way. Pinned by
+`test_signed_zero_is_preserved_end_to_end`.
+
+### F-15 — the A21H distinct-value count in the 1.2.0 notes was 2.7x too high
+
+The notes claimed 8,296,333,050 finite values (4,148,166,525 per sign). The exhaustive sweep
+in `results/ce32_v1/exhaustive_v1.csv` gives **2,965,110,783** (1,482,555,391 per sign) —
+i.e. A21H holds about **69 % of binary32's 4,278,190,080 distinct finite values**, not 97 %.
+The sweep's accounting closes exactly over all 2^32 codes: 2,893,807,614 canonical +
+205,783,040 duplicate (uniform ring values the hull grid also reaches) + 29,360,128 BODY codes
+in the zone + 16,777,214 ring n=0 + 71,303,168 below binary64 + 4,194,304 reserved BODY +
+1,073,741,824 NaN + 2 zeros + 2 infinities = 4,294,967,296.
+The old figure came from an analytic count that charged the ring payload space twice (the two
+ring classes share values wherever the hull grid lands on the uniform grid) and never checked
+the sum against an enumeration. The enumeration is the truth; the analytic estimate is gone.
+This changes the story in one direction only, and it is the unflattering one: A21H buys its
+near-integer precision with 31 % of the value set, and the v1 report states it in those terms.
+
+### F-16 — the C hybrid encoder replaced exact hull codes with a neighbour
+
+```c
+if (maybe_h) {
+    double e2 = fe;                          /* BUG: the *uniform* grid's error */
+    uint32_t r2 = ring_refine(&hull, a, rh, &e2);
+    if (e2 < fe) { rh = r2; he = e2; }
+}
+```
+
+`ring_refine` improves a candidate over its neighbourhood and is seeded with the error to beat.
+Seeding it with the *uniform* candidate's error (instead of the hull candidate's own error)
+meant that whenever the hull code was exact (`err = 0`) but flagged "maybe" (the residual sits
+on a binade edge, `m == 0` or `m == 2^m2 - 1`), a strictly worse neighbour could win:
+
+```
+x = 16 + 2^-32   Python: 0x04010000 (err 0)      C, 1.2.0: 0x0400ffff (err 3.5e-15)
+```
+
+It is a one-word fix, but it had been shipping since 1.1.0 because no test ever fed the
+encoder an *exact grid point*. The exhaustive sweep found it (1,371 non-canonical codes in the
+first shard), and `csrc/gen_vectors_v1.py` now emits 263,886 vectors of which ~260,000 are
+exact grid points; the pre-fix binary fails 1,371 of them, the fixed one fails none. All
+earlier C-path accuracy numbers (ML workloads, AVX2 kernel) are therefore slightly
+*pessimistic*, never optimistic: the bug only ever chose a worse code.
+
+### L-6 — the v1 speed harness must call its kernels directly
+
+Measuring through a function pointer per value adds ~2.6 ns to every row and flattens the
+differences that matter (it made a hardware float32 encode look like 3.5 ns instead of 0.9 ns).
+`csrc/bench_v1.c` expands one kernel set per format with an X-macro so the compiler can inline
+the encoder; the report's ratios are taken from that build.

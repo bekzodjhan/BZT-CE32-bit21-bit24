@@ -15,10 +15,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bzt_fast.h"
+
+/* v1 hybrids: the reference decoder plus the two ring grids behind one class field */
+static const afmt A21H_N9 = {"a21h_n9", 10, 19, 9, 20, 0, 5, 511, 1023};
+static int g_hybrid;
+
+static uint32_t enc_any(const afmt *f, double x)
+{
+    return g_hybrid ? bf_encode_hybrid(f, x) : af_encode(f, x);
+}
+
+static double dec_any(const afmt *f, uint32_t code)
+{
+    return g_hybrid ? bf_decode_hybrid(f, code) : af_decode(f, code);
+}
+
 typedef struct {
     unsigned long long codes, canonical, noncanonical, redundant_zero, ring_zero,
                        body_in_zone, reserved_body, inf_payload, nan_codes,
-                       checked_canonical, below_double_resolution;
+                       checked_canonical, below_double_resolution, ring_uniform;
 } counters;
 
 static const afmt *by_name(const char *n)
@@ -27,6 +43,8 @@ static const afmt *by_name(const char *n)
     if (!strcmp(n, "a21_fix")) return &BZT_A21_FIX;
     if (!strcmp(n, "a22")) return &BZT_A22;
     if (!strcmp(n, "a23")) return &BZT_A23;
+    if (!strcmp(n, "a21h")) { g_hybrid = 1; return &BZT_A21H; }
+    if (!strcmp(n, "a21h_n9")) { g_hybrid = 1; return &A21H_N9; }
     return NULL;
 }
 
@@ -41,7 +59,7 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
     for (int sgn = 0; sgn < 2; sgn++)
         for (int cls = 0; cls < 4; cls++) prev[sgn][cls] = 0.0;
     for (uint64_t code = lo; code < hi; code++) {
-        double v = af_decode(f, (uint32_t)code);
+        double v = dec_any(f, (uint32_t)code);
         c->codes++;
         unsigned cls = (unsigned)(code >> 29) & 3u;
         unsigned sgn = (unsigned)(code >> 31) & 1u;
@@ -55,12 +73,24 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
             continue;
         }
         if (cls == BZT_INF) {
-            if (!isinf(v)) {
-                fprintf(stderr, "INF class decoded finite: %08llx\n", (unsigned long long)code);
-                exit(1);
+            /* plain formats: class 10 is infinity, every other payload is reserved.
+             * hybrids: class 10 is the uniform ring and only payload 0 is infinity. */
+            if (g_hybrid && payload) {
+                if (!isfinite(v)) {
+                    fprintf(stderr, "%s: uniform ring decoded non-finite at %08llx\n", f->name,
+                            (unsigned long long)code);
+                    exit(1);
+                }
+                c->ring_uniform++;
+            } else {
+                if (!isinf(v)) {
+                    fprintf(stderr, "INF class decoded finite: %08llx\n",
+                            (unsigned long long)code);
+                    exit(1);
+                }
+                if (payload) c->inf_payload++;
+                continue;
             }
-            if (payload) c->inf_payload++;
-            continue;
         }
         if (!isfinite(v)) {
             if (cls != BZT_BODY || (payload >> f->M) != (unsigned)f->emax) {
@@ -80,10 +110,17 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
                 exit(1);
             }
         }
+        if (g_hybrid) {                       /* class field groups codes by grid, not by value */
+            prev[sgn][cls] = v;
+            have_prev[sgn][cls] = 1;
+            goto canonical;
+        }
         prev[sgn][cls] = v;
         have_prev[sgn][cls] = 1;
+    canonical:;
         if (cls == BZT_RING && (payload >> f->F) == 0) { c->ring_zero++; continue; }
-        if (cls == BZT_RING) {
+        if (g_hybrid && cls == BZT_INF && (payload >> f->F) == 0) { c->ring_zero++; continue; }
+        if (cls == BZT_RING || (g_hybrid && cls == BZT_INF)) {
             /* Exact value = n + u. It is canonical in exact arithmetic, but the round trip can
              * only be checked in binary64 when every bit of that sum fits in 53 bits:
              *   highest bit of n (b-1) down to the lowest set bit of u.
@@ -93,10 +130,11 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
             unsigned r = payload & ((1u << f->F) - 1);
             int b = 0;
             if (n) { int t = n; while (t) { b++; t >>= 1; } }
+            /* class 00 is the hull grid and class 10 the uniform grid in a hybrid */
+            int grid = g_hybrid ? (cls == BZT_RING ? 1 : 0) : f->grid;
             int low;
-            if (f->grid == 0) {
+            if (grid == 0) {
                 low = f->F;                                  /* u = r * 2^-F */
-                if (r == 0) continue;                        /* exact integer: nothing to check */
             } else {
                 int K = f->F - 1, m2 = K - f->hull_s;
                 unsigned side = r >> K;
@@ -116,7 +154,7 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
         }
         if (stride > 1 && ((code - lo) % stride) != 0) continue;
         c->checked_canonical++;
-        if (af_encode(f, v) == (uint32_t)code) c->canonical++;
+        if (enc_any(f, v) == (uint32_t)code) c->canonical++;
         else if (v == 0.0) {
             /* BODY with scale 0 and fraction 0 also decodes to zero: a legal but redundant
              * encoding of +/-0. Counted separately from a real canonicality defect. */
@@ -124,7 +162,7 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
         } else {
             if (c->noncanonical < 3)
                 fprintf(stderr, "%s: non-canonical code %08llx (value %.17g -> %08x)\n",
-                        f->name, (unsigned long long)code, v, af_encode(f, v));
+                        f->name, (unsigned long long)code, v, enc_any(f, v));
             c->noncanonical++;
         }
     }
@@ -149,10 +187,10 @@ int main(int argc, char **argv)
     scan(f, lo, hi, stride, &c);
     printf("format,shard,shards,stride,codes,canonical,noncanonical,redundant_zero,"
            "checked_canonical,below_double_resolution,ring_zero,body_in_zone,reserved_body,"
-           "inf_payload,nan_codes\n");
-    printf("%s,%d,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n", f->name,
+           "inf_payload,nan_codes,ring_uniform\n");
+    printf("%s,%d,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n", f->name,
            shard, shards, (unsigned long long)stride, c.codes, c.canonical, c.noncanonical,
            c.redundant_zero, c.checked_canonical, c.below_double_resolution, c.ring_zero,
-           c.body_in_zone, c.reserved_body, c.inf_payload, c.nan_codes);
+           c.body_in_zone, c.reserved_body, c.inf_payload, c.nan_codes, c.ring_uniform);
     return 0;
 }

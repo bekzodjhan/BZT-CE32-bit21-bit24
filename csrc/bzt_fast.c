@@ -243,9 +243,11 @@ uint32_t bf_encode_hybrid(const afmt *f, double x)
     (void)maybe_f;
     uint32_t rf = (rf0 & ((1u << BF_CLASS_SHIFT) - 1)) | (2u << BF_CLASS_SHIFT);
     if (maybe_h) {                               /* hull only refines when it is uncertain */
-        double e2 = fe;
+        /* seed the refinement with the hull candidate's own error: seeding it with the
+         * uniform error let a worse neighbour replace an exact hull code (F-16) */
+        double e2 = he;
         uint32_t r2 = ring_refine(&hull, a, rh, &e2);
-        if (e2 < fe) { rh = r2; he = e2; }
+        if (e2 < he) { rh = r2; he = e2; }
     }
     /* tie-break is the format rule: class rank, then even code, then smaller code */
     uint32_t pick;

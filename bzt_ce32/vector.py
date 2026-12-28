@@ -14,18 +14,20 @@ def q_p24(x):
     return np.asarray(x, dtype=np.float64).astype(np.float32).astype(np.float64)
 
 
-def q_a21h(x):
+def q_a21h(x, fmt=None):
     """Vectorised BZT-A21H quantiser: closer of the hull value and the uniform value.
 
     The scalar encoder compares *exact* errors; this compares the two float64 values, which
     agrees with it on every input exercised by `tests/test_hybrid_and_exactdot.py`
     (`test_vector_hybrid_matches_scalar`). Ties go to the hull grid, matching the class order.
+    `fmt` is a HybridFormat; the default is the N=7 headline format.
     """
-    from .a21 import A21, A21_FIX
+    from .a21 import A21H
 
+    fmt = fmt or A21H
     a = np.asarray(x, dtype=np.float64)
-    v_hull = q_a21(a, A21)
-    v_fix = q_a21(a, A21_FIX)
+    v_hull = q_a21(a, fmt.base)
+    v_fix = q_a21(a, fmt.uniform)
     with np.errstate(invalid="ignore"):
         dh = np.abs(v_hull - a)
         df = np.abs(v_fix - a)
