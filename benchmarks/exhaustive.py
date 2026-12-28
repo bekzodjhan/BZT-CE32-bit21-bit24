@@ -17,7 +17,7 @@ EXE = CSRC / "build" / "exhaustive"
 OUT = HERE.parent / "results"
 FIELDS = ["format", "shard", "shards", "stride", "codes", "canonical", "noncanonical",
           "redundant_zero", "checked_canonical", "below_double_resolution", "ring_zero",
-          "body_in_zone", "reserved_body", "inf_payload", "nan_codes"]
+          "body_in_zone", "reserved_body", "inf_payload", "nan_codes", "ring_uniform"]
 # every format has exactly two redundant zero encodings: BODY with scale 0 and fraction 0
 # decodes to +0 (0x20000000) and -0 (0xa0000000) but the encoder always emits 0x00000000 /
 # 0x80000000. See SPECIFICATION.md §9 L-5.
@@ -50,7 +50,7 @@ def main() -> None:
             rows.append(r)
     OUT.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=FIELDS)
+        w = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     print(f"{"format":10s} {"codes":>12s} {"canonical":>13s} {"checked":>13s} "
