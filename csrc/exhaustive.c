@@ -16,9 +16,9 @@
 #include <string.h>
 
 typedef struct {
-    unsigned long long codes, canonical, noncanonical, ring_zero, body_in_zone,
-                       reserved_body, inf_payload, nan_codes, checked_canonical,
-                       below_double_resolution;
+    unsigned long long codes, canonical, noncanonical, redundant_zero, ring_zero,
+                       body_in_zone, reserved_body, inf_payload, nan_codes,
+                       checked_canonical, below_double_resolution;
 } counters;
 
 static const afmt *by_name(const char *n)
@@ -84,15 +84,28 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
         have_prev[sgn][cls] = 1;
         if (cls == BZT_RING && (payload >> f->F) == 0) { c->ring_zero++; continue; }
         if (cls == BZT_RING) {
-            /* The finest hull binades of the residual are below binary64 resolution once
-             * the nucleus is large (results/README.md, limitation L-3): such codes are
-             * canonical in exact arithmetic but not representable as a double. */
-            double n = floor(fabs(v));
-            double gap = fabs(v) - n;
-            double d = gap < 1.0 - gap ? gap : 1.0 - gap;
-            /* need ulp(n) <= d * 2^-17 ; ulp(n) = 2^(ilogb(n)-52) */
-            int e = ilogb(n > 0 ? n : 1.0);
-            if (n > 0.0 && d > 0.0 && d < ldexp(1.0, e - 34)) {
+            /* Exact value = n + u. It is canonical in exact arithmetic, but the round trip can
+             * only be checked in binary64 when every bit of that sum fits in 53 bits:
+             *   highest bit of n (b-1) down to the lowest set bit of u.
+             * This is the general form of limitation L-3 (the finest hull binades of a large
+             * nucleus are finer than a double). */
+            unsigned n = payload >> f->F;
+            unsigned r = payload & ((1u << f->F) - 1);
+            int b = 0;
+            if (n) { int t = n; while (t) { b++; t >>= 1; } }
+            int low;
+            if (f->grid == 0) {
+                low = f->F;                                  /* u = r * 2^-F */
+                if (r == 0) continue;                        /* exact integer: nothing to check */
+            } else {
+                int K = f->F - 1, m2 = K - f->hull_s;
+                unsigned side = r >> K;
+                unsigned j = r & ((1u << K) - 1);
+                if (side) j = (1u << K) - 1 - j;
+                int g = ((1 << f->hull_s) - 1) - (int)(j >> m2);
+                low = g + 2 + m2;
+            }
+            if (b - 1 + low >= 53) {
                 c->below_double_resolution++;
                 continue;
             }
@@ -104,7 +117,11 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
         if (stride > 1 && ((code - lo) % stride) != 0) continue;
         c->checked_canonical++;
         if (af_encode(f, v) == (uint32_t)code) c->canonical++;
-        else {
+        else if (v == 0.0) {
+            /* BODY with scale 0 and fraction 0 also decodes to zero: a legal but redundant
+             * encoding of +/-0. Counted separately from a real canonicality defect. */
+            c->redundant_zero++;
+        } else {
             if (c->noncanonical < 3)
                 fprintf(stderr, "%s: non-canonical code %08llx (value %.17g -> %08x)\n",
                         f->name, (unsigned long long)code, v, af_encode(f, v));
@@ -130,12 +147,12 @@ int main(int argc, char **argv)
     uint64_t hi = (shard == shards - 1) ? (1ull << 32) : lo + per;
     counters c;
     scan(f, lo, hi, stride, &c);
-    printf("format,shard,shards,stride,codes,canonical,noncanonical,checked_canonical,"
-           "below_double_resolution,ring_zero,body_in_zone,reserved_body,inf_payload,"
-           "nan_codes\n");
-    printf("%s,%d,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n", f->name,
+    printf("format,shard,shards,stride,codes,canonical,noncanonical,redundant_zero,"
+           "checked_canonical,below_double_resolution,ring_zero,body_in_zone,reserved_body,"
+           "inf_payload,nan_codes\n");
+    printf("%s,%d,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n", f->name,
            shard, shards, (unsigned long long)stride, c.codes, c.canonical, c.noncanonical,
-           c.checked_canonical, c.below_double_resolution, c.ring_zero, c.body_in_zone,
-           c.reserved_body, c.inf_payload, c.nan_codes);
+           c.redundant_zero, c.checked_canonical, c.below_double_resolution, c.ring_zero,
+           c.body_in_zone, c.reserved_body, c.inf_payload, c.nan_codes);
     return 0;
 }

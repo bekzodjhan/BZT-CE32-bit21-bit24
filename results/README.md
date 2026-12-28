@@ -31,6 +31,68 @@ a fast-but-wrong result cannot be quoted alone.
 `results/speed_native.csv` is the *first-iteration* table (Python `Decimal` prototype versus
 a C cast) and is kept only as history; do not quote it as a speed comparison.
 
+## Exhaustive code space — `exhaustive.csv`
+
+Every one of the 2^32 codes of every adaptive format, canonicality checked on **every** code
+(`--stride 1`), not sampled:
+
+| format | canonical | defects | redundant zeros | below double resolution |
+|---|---|---|---|---|
+| a21 | 2,034,237,438 | **0** | 2 | 71,303,168 |
+| a21_fix | 2,105,540,352 | **0** | 2 | 0 |
+| a22 | 2,000,683,006 | **0** | 2 | 71,303,168 |
+| a23 | 1,941,962,750 | **0** | 2 | 71,303,168 |
+
+`redundant_zero` counts `BODY|0` (SPEC L-5); `below_double_resolution` counts codes whose exact
+value needs more than 53 bits, i.e. cases the verifier cannot test in binary64 (L-3).
+
+## Exact worst case — `worst_case.csv` / `worst_case_summary.csv`
+
+Not sampled: for each binade of the cell gap the error is maximal at the midpoint between two
+adjacent codes, and that midpoint is evaluated exactly (`Fraction`).
+
+| candidate | sup abs error in `[1,128)` | attained at |
+|---|---|---|
+| hull ring | 1.907e-6 (2^-19) | `d -> 1/2` |
+| uniform ring | 1.192e-7 (2^-23) | everywhere |
+| BODY inside the zone | 1.526e-5 | `[64,128)` |
+| **A21H** | **1.192e-7** | uniform midpoints; `sup_rel = 2^-17` |
+
+## Bit-budget sweep — `split_sweep.csv`
+
+`E = 5..12`, `M = 29-E`, `N = E-1`, `F = 29-N`. Range costs accuracy one for one:
+
+| E | M | N | F | zone | uniform floor | hull worst | BODY rel | max finite |
+|---|---|---|---|---|---|---|---|---|
+| 5 | 24 | 4 | 25 | 16 | 1.49e-8 | 2.38e-7 | 2.98e-8 | 6.6e4 |
+| 6 | 23 | 5 | 24 | 32 | 2.98e-8 | 4.77e-7 | 5.96e-8 | 4.3e9 |
+| 7 | 22 | 6 | 23 | 64 | 5.96e-8 | 9.54e-7 | 1.19e-7 | 1.8e19 |
+| **8** | **21** | **7** | **22** | **128** | **1.19e-7** | **1.91e-6** | **2.38e-7** | **3.4e38** |
+| 9 | 20 | 8 | 21 | 256 | 2.38e-7 | 3.81e-6 | 4.77e-7 | 1.2e77 |
+| 10 | 19 | 9 | 20 | 512 | 4.77e-7 | 7.63e-6 | 9.54e-7 | 1.3e154 |
+
+Splits covering binary32's exponent range: E >= 8. The most accurate of them is E=8, which is
+why A21H uses it.
+
+## SIMD — `avx2.csv`
+
+One binary, every path compiled `-mavx2`, 8-wide kernel, output verified bit-exact against the
+scalar decoder on 2^21 codes of each kind.
+
+| kernel | ns/value |
+|---|---|
+| scalar A21-fix, ring codes | 5.55 |
+| AVX2 A21-fix, ring codes | **0.50** |
+| float32 widening (auto-vectorised) | 0.31 |
+| scalar A21-fix, random codes | 9.55 |
+| AVX2 A21-fix, random codes | 10.24 |
+
+## Machine learning — `ml.csv`
+
+The full table is in `docs/findings.md` F-10. Summary: on `[-1,1]` tensor data A21H is 4x-40x
+worse than float32/posit32; on price-shaped data the price operand is exact to 2e-10 and
+`acc46` makes the accumulation exact. BZT is a market-data format.
+
 ---
 
 # Results

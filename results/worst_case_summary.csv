@@ -1,0 +1,5 @@
+candidate,sup_abs_error_in_zone,note
+hull_ring,1.9073486328125e-06,achieved at d -> 1/2 (binade g = 0)
+uniform_ring,1.1920928955078125e-07,constant everywhere in the zone
+body_in_zone,1.52587890625e-05,"|x| < 128, worst binade 64..128"
+a21h,1.1920928955078125e-07,"pointwise minimum, so the bound is the minimum of the three"

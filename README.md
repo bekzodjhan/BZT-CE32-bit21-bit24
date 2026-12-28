@@ -110,6 +110,32 @@ the bold row entries are the per-row minimum:
 So on near-integer data A21H is up to **6.6e5x** more accurate than binary32 and up to
 **3.2e3x** more accurate than posit32 — and never worse than either, in any row.
 
+### Proved, not sampled: worst case over the whole zone
+
+`results/worst_case.csv` evaluates the *supremum* of the error, not a sample: inside a binade
+the hull grid is locally uniform, so the error is maximal at the midpoint between two adjacent
+codes and that midpoint is computed exactly with `Fraction`.
+
+| candidate | sup abs error in the zone | where it is attained |
+|---|---|---|
+| hull ring | 1.907e-6 (2^-19) | cell centre, `d -> 1/2` |
+| uniform ring | 1.192e-7 (2^-23) | everywhere |
+| BODY in zone | 1.526e-5 | worst binade `[64,128)` |
+| **A21H** | **1.192e-7 (2^-23)** | uniform midpoints; relative error stays `<= 2^-17` |
+
+So A21H has a *uniform* 2^-23 ceiling over the whole zone — the same number binary32 gives at
+`[1,2)` — while keeping 1.5e-13 at gap 1e-7. `docs/` records the closed-form bound
+`err_A21H(n+d) <= min(2^-23, d * 2^-17)`.
+
+### The bit split is not arbitrary
+
+`results/split_sweep.csv` sweeps `E = 5..12` (`M = 29-E`, `N = E-1`, `F = 29-N`) and measures
+the four things that trade off. Splits that cover binary32's exponent range are `E >= 8`, and
+among those **E=8 is the most accurate** (uniform floor 1.19e-7, hull 1.9e-6, BODY relative
+2.4e-7). Smaller E is more accurate but collapses the range: E=7 tops out at 1.8e19, E=6 at
+4.3e9 — which is exactly the A23 ceiling. Range costs accuracy bit for bit, so an E=8 field is
+the accuracy optimum *subject to being a drop-in binary32 replacement*.
+
 Uniform data in `[-1,1]` (`results/accuracy.csv`): P24 max rel `5.7e-8`, A21 `2.3e-7`
 (the two class bits cost exactly two significand bits), A23 `5.7e-8`, posit32 `2.2e-8`.
 Log-uniform data over 24 decades (`10^-12 .. 10^12`): P24 `5.9e-8`, A21 `2.4e-7`,
@@ -131,6 +157,19 @@ plus median of 7 repetitions (`results/speed_fair.csv`, protocol in
 | BZT-A21 (hull) | 36.8 | 7.81 | — | — |
 | BZT-A21H | 42.2 | 8.60 | 3.57 on the uniform grid | **0** |
 | exact Kulisch accumulator on float32 | — | — | 28.1 | **0** |
+
+Vectorised (`csrc/bench3_avx2.c`, `results/avx2.csv`, 8-wide, all values verified bit-exact
+against the scalar path): on in-zone market data, where every code in a block is a ring code,
+
+| kernel (same binary, both compiled `-mavx2`) | ns/value | vs scalar |
+|---|---|---|
+| scalar A21-fix decode | 5.55 | 1.0x |
+| **AVX2 A21-fix decode** | **0.50** | **11x faster** |
+| hardware float32 cast (auto-vectorised) | 0.31 | — |
+| AVX2 decode, random codes of all classes | 10.2 | 0.9x (no gain) |
+
+So a vectorised software decoder lands within **1.7x of a hardware float32 widening** on the
+data the format is for, and gains nothing when the classes are mixed.
 
 Read that honestly: **hardware float32 wins every speed column** and posit32's scalar
 encode is 20% faster than A21-fix's. What BZT wins is the *exact* dot product: 3.57 ns per
@@ -165,15 +204,26 @@ than the Kulisch exact accumulator**, because an A21-fix value is an integer mul
 | `results/*.csv` | accuracy, accuracy per binade, near-integer by gap, ML workloads, native speed, exhaustive code-space |
 | `archive/` | the old codecs, frozen, with provenance |
 | `csrc/` | C core (encode/decode/accumulator), exhaustive verifier, vector self-test, benchmark |
-| `tests/` | 259 tests, one file per claim |
+| `tests/` | 260 tests, one file per claim |
 
 ## 8. Status
 
 * Specification: complete for A21H/A21/A21-fix/A22/A23, P24, Q16.16, posit32 es=2.
-* Tests: 259 passing; C self-test 16,040 Python vectors + 1.6e6 random doubles, both C paths
-  bit-identical; exhaustive code space 4 × 2^32 with 0 monotonicity violations and 0
-  non-canonical codes; `acc46` exact dot checked bit-for-bit against `Fraction` arithmetic.
-* Fixed in 0.2.0: two reference-encoder defects (F-07 inverted zero comparison, F-08
-  non-canonical zero on underflow) — `results/exhaustive.csv` was regenerated.
-* Open: SIMD/AVX2 kernel, hardware implementation, a fixed-point API that keeps the deepest
-  ring binades (limitation L-3), and a wider posit comparison (posit16/posit8).
+* Tests: 262 passing; C self-test 16,040 Python vectors + 1.6e6 random doubles, both C paths
+  bit-identical; `acc46` exact dot checked bit-for-bit against `Fraction` arithmetic.
+* Exhaustive code space: every one of the 2^32 codes of each of the four adaptive formats,
+  checked on **every** code (not sampled) — 0 canonicality defects, 0 monotonicity violations,
+  exactly 2 redundant zero codes per format (SPEC L-5) and 71,303,168 codes whose exact value is
+  finer than binary64 (L-3, excluded by an exact bit-span test rather than a heuristic).
+* Fixed in 0.2.0: two reference-encoder defects (F-07 rounded-difference tie-break, F-08
+  non-canonical zero on underflow). Fixed in 1.2.0: two verifier defects (F-12 — a stride-61
+  canonicality sample hid the two redundant zeros, and a below-double heuristic mis-flagged 56
+  A23 codes that are canonical in exact arithmetic).
+* Machine learning (`results/ml.csv`): measured, and **negative**. Tensors live in `[-1,1]`,
+  which is BODY, where 21 significand bits are 4x coarser than binary32 and 8x coarser than
+  posit32; A21H is 4x-40x worse than float32/posit32 on dot, matmul, softmax, an MLP forward
+  pass and gradient accumulation. The one ML-relevant win stays exact accumulation on
+  price-shaped data. The format is a market-data format, not an ML format — that is now a
+  measured statement, not an opinion.
+* Open: an AVX2 *encoder* (decode exists, `csrc/bench3_avx2.c`), a fixed-point API that keeps
+  the deepest ring binades (limitation L-3), and a wider posit comparison (posit16/posit8).

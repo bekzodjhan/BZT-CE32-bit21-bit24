@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.2.0 — 2026-12-28
+
+Deep-analysis pass: proved (not sampled) error bounds, a bit-budget sweep that derives the
+split, a SIMD decoder, and the machine-learning verdict.
+
+### Added
+* `benchmarks/worst_case.py` -> `results/worst_case*.csv`: exact supremum of the error per
+  binade of the gap. `sup_A21H = 2^-23` over the whole zone, `sup_hull = 2^-19`,
+  `sup_rel = 2^-17` — closed form, `Fraction` arithmetic.
+* `benchmarks/split_sweep.py` -> `results/split_sweep.csv`: E=5..12 sweep showing that E=8 is
+  the accuracy optimum among the splits that cover binary32's range (E>=8).
+* `csrc/bench3_avx2.c` -> `results/avx2.csv`: 8-wide AVX2 decoder, block-specialised for
+  all-RING blocks, bit-exact against the scalar path; 11x faster on market data, within 1.7x
+  of a hardware float32 widening, no gain on mixed classes.
+* `benchmarks/ml_workloads.py`: `dot_prices` workload and the `a21h` row in all workloads.
+* `bzt_ce32/vector.py:q_a21h` with `test_vector_hybrid_matches_scalar`.
+* `make check` now also runs the fast-path self-test and the AVX2 kernel verification.
+
+### Fixed
+* **F-12** — the exhaustive verifier sampled canonicality every 61st code, which hid the two
+  redundant zero encodings (`0x20000000`, `0xa0000000`); and its below-double heuristic
+  mis-flagged 56 A23 codes that are canonical in exact arithmetic (their exact value needs 54
+  bits). Canonicality is now checked on every code, redundant zeros are counted separately
+  (`redundant_zero = 2`, SPEC L-5) and the exclusion is an exact bit-span test. Result over all
+  4 x 2^32 codes: 0 defects, 0 monotonicity violations.
+* Removed `cand_less` from `csrc/bzt.c` (dead since the F-07 fix).
+* `make` builds warning-free (unused parameters silenced).
+
+### Changed
+* README and SPEC record the proved bounds, the split derivation, the SIMD numbers and the
+  negative ML result.
+* Tests: 262.
+
 ## 1.1.0 — 2026-12-28
 
 Second iteration: new hybrid format, fast C path, exact-error canonicality, and a fair

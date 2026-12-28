@@ -16,8 +16,12 @@ CSRC = HERE.parent / "csrc"
 EXE = CSRC / "build" / "exhaustive"
 OUT = HERE.parent / "results"
 FIELDS = ["format", "shard", "shards", "stride", "codes", "canonical", "noncanonical",
-          "checked_canonical", "below_double_resolution", "ring_zero", "body_in_zone",
-          "reserved_body", "inf_payload", "nan_codes"]
+          "redundant_zero", "checked_canonical", "below_double_resolution", "ring_zero",
+          "body_in_zone", "reserved_body", "inf_payload", "nan_codes"]
+# every format has exactly two redundant zero encodings: BODY with scale 0 and fraction 0
+# decodes to +0 (0x20000000) and -0 (0xa0000000) but the encoder always emits 0x00000000 /
+# 0x80000000. See SPECIFICATION.md §9 L-5.
+EXPECTED_REDUNDANT_ZERO = 2
 
 
 def run(fmt: str, shard: int, shards: int, stride: int):
@@ -54,7 +58,7 @@ def main() -> None:
     for f in fmts:
         rs = [r for r in rows if r["format"] == f]
         tot = {k: sum(int(r[k]) for r in rs) for k in
-               ("codes", "canonical", "noncanonical", "checked_canonical",
+               ("codes", "canonical", "noncanonical", "redundant_zero", "checked_canonical",
                 "below_double_resolution", "ring_zero", "body_in_zone", "reserved_body",
                 "inf_payload", "nan_codes")}
         assert tot["codes"] == 2 ** 32, tot
@@ -62,6 +66,7 @@ def main() -> None:
               f"{tot['checked_canonical']:13d} {tot['ring_zero']:11d} {tot['body_in_zone']:12d}"
               f"  below_double={tot['below_double_resolution']}")
         assert tot["noncanonical"] == 0, (f, tot)
+        assert tot["redundant_zero"] == EXPECTED_REDUNDANT_ZERO, (f, tot)
     print(f"\nwrote {args.out}")
 
 

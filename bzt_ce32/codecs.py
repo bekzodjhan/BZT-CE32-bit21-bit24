@@ -31,6 +31,8 @@ class _Adaptive:
         return self.fmt.decode_f64(code)
 
     def quantize(self, x):
+        if isinstance(self.fmt, HybridFormat):
+            return vector.q_a21h(x)
         return vector.q_a21(x, self.fmt)
 
 

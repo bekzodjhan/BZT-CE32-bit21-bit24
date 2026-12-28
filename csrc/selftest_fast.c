@@ -27,6 +27,8 @@ static double urand(void)
 
 int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
     long nvec = 0, bad = 0;
     char name[32];
     unsigned long long bits;

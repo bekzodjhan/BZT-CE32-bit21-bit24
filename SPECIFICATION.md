@@ -476,3 +476,16 @@ Every quantitative claim in this file is produced by a script in `benchmarks/` a
 `results/`. If a number here disagrees with `results/`, `results/` wins and the file is
 wrong. Nothing in this specification is stated as "better than float32" without the
 distribution it applies to.
+
+### L-5. Two redundant zero encodings per format
+
+`BODY` with `scale = 0` and `significand = 0` decodes to zero (`0x20000000` = `+0`,
+`0xa0000000` = `-0`), because the subnormal BODY encoding is `frac * 2^(1-bias-M)` and `frac`
+may be 0. The encoder always emits the canonical zero (`0x00000000` / `0x80000000`), so the
+code space contains exactly **2 redundant codes per 2^32** and 2 canonical codes fewer than a
+fully injective map. This is not a defect (the subnormal encoding of zero is unavoidable once
+zero has no class of its own), but it is measured and stated: `results/exhaustive.csv`
+reports `redundant_zero = 2` per format over all 2^32 codes with `noncanonical = 0`.
+Consequence for storage: `decode` is total and lossless on *values*, not on *codes* — two codes
+map to the same value, so code equality is not value equality.
+

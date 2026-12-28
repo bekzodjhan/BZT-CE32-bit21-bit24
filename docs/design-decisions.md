@@ -165,3 +165,21 @@ double is formed. Comparing `fabs(a - v)` in binary64 makes the choice depend on
 noise and produced F-07. The rule is now "smallest exact dyadic error, then class rank, then
 even code, then smaller code", implemented with integer residues in C and `Fraction` in
 Python, and the exhaustive verifier proves 0 non-canonical codes over 4 x 2^32.
+
+## D-14 — E=8 is derived, not inherited
+
+`results/split_sweep.csv` sweeps every exponent width and records the three accuracy knobs it
+controls (mid-cell floor, hull worst case, BODY relative precision) against the range it buys.
+Smaller E is strictly more accurate, so accuracy alone would pick E=5 — but E=5 tops out at
+6.6e4 and E=6 at 4.3e9, which is not a binary32 replacement. Requiring binary32's exponent
+range leaves E >= 8, and E=8 is the most accurate member of that set. The field width is
+therefore a consequence of the range requirement, and the report says so instead of calling it
+a design insight.
+
+## D-15 — The SIMD kernel is block-specialised, and we say where it stops helping
+
+`csrc/bench3_avx2.c` checks whether all 8 codes of a block are RING. If they are, the block
+runs an integer-only path; otherwise the block goes through the scalar decoder. This keeps the
+kernel total (verified bit-exact on 2^21 codes of each kind) and gives 11x on market data,
+while measuring *no* gain on random mixed-class codes. Reporting the mixed number next to the
+good one is the point: a vector kernel for a tagged format only pays when the tags agree.

@@ -3,7 +3,7 @@ CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -fno-fast-math -ffp-contract=off
 LDLIBS  ?= -lm
 BUILD   := build
 
-all: $(BUILD)/exhaustive $(BUILD)/selftest $(BUILD)/bench
+all: $(BUILD)/exhaustive $(BUILD)/selftest $(BUILD)/bench $(BUILD)/selftest_fast $(BUILD)/bench2 $(BUILD)/bench3
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -11,11 +11,26 @@ $(BUILD):
 $(BUILD)/%: %.c bzt.c bzt.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $< bzt.c $(LDLIBS)
 
+$(BUILD)/selftest_fast: selftest_fast.c bzt.c bzt_fast.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
+
+$(BUILD)/bench2: bench2.c bzt.c bzt_fast.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
+
+# the AVX2 kernel is the only target allowed to raise the ISA level; the f32 baseline loop in
+# the same binary is compiled with the same flags, so the comparison stays fair
+$(BUILD)/bench3: bench3_avx2.c bzt.c bzt_fast.c | $(BUILD)
+	$(CC) $(CFLAGS) -mavx2 -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
+
 check: all
 	@echo '== encoder vectors vs the Python implementation =='
 	@python3 gen_vectors.py | $(BUILD)/selftest
-	@echo '== exhaustive decode over all 2^32 codes (writes results/exhaustive.csv) =='
-	@$(BUILD)/exhaustive > ../results/exhaustive.csv
+	@echo '== exhaustive decode over all 2^32 codes, every code checked (writes results/exhaustive.csv) =='
+	@python3 ../benchmarks/exhaustive.py --stride 1
+	@echo '== fast path vs reference: 16k vectors + 1.6e6 random doubles =='
+	@python3 gen_vectors.py | $(BUILD)/selftest_fast
+	@echo '== AVX2 decode kernel vs scalar, bit-exact =='
+	@$(BUILD)/bench3
 
 bench: $(BUILD)/bench
 	@$(BUILD)/bench --csv > ../results/speed_native.csv

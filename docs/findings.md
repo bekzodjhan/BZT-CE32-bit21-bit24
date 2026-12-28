@@ -140,3 +140,74 @@ up, median of 7 repetitions, `results/speed_fair.csv`) says:
 
 So the format loses on scalar encode/decode and wins only on exact accumulation. That is the
 claim the repository now makes, and it is the one the CSVs support.
+
+### F-10 — BZT is measurably the wrong format for machine learning
+
+`benchmarks/ml_workloads.py` (results in `results/ml.csv`) runs the same data through every
+format. On ordinary tensor data A21H is worse than both float32 and posit32:
+
+| workload | float32 | posit32 es=2 | A21H | A21 |
+|---|---|---|---|---|
+| dot (n=4096, N(0,1) x N(0,1)) | 3.4e-7 | 7.9e-9 | 7.8e-8 | 2.1e-8 |
+| matmul 64x64 | 9.4e-5 | 5.8e-6 | 1.3e-4 | 1.3e-4 |
+| softmax 64x512 | 1.3e-6 | 7.0e-8 | 2.2e-7 | 3.4e-6 |
+| MLP forward | 3.9e-4 | 3.1e-5 | 1.2e-3 | 3.6e-3 |
+| gradient accumulation | 6.9e-8 | 3.6e-9 | 4.0e-8 | 4.0e-8 |
+| dot of prices x quantities | 7.3e-7 | 5.9e-10 | 1.4e-7 | 9.8e-8 |
+
+The mechanism is structural, not a bug: ML activations and weights sit in `[-1,1]`, which is
+BODY, where A21H has 21 significand bits against binary32's 23 and posit32's 28 or so. The
+ring never fires because tensor values are not near integers. Where BZT does win is the
+price-shaped dot product: the price operand is represented to 2e-10 relative, and `acc46` makes
+the accumulation exact. Conclusion recorded in the README: a market-data format.
+
+### F-11 — a vectorised decoder reaches 1.7x of a hardware cast, but only on homogeneous data
+
+`csrc/bench3_avx2.c` decodes 8 codes at a time; a block whose codes are all RING (market data
+in the zone) takes an integer-only path (`n + r * 2^-22`), anything else falls back to the
+scalar decoder, and the whole kernel is verified bit-for-bit against the scalar path over 2^21
+codes of each kind. Measured in one binary, both paths compiled `-mavx2`:
+
+| kernel | ns/value |
+|---|---|
+| scalar A21-fix, ring data | 5.55 |
+| AVX2 A21-fix, ring data | **0.50** (11x) |
+| float32 widening, auto-vectorised | 0.31 |
+| AVX2 A21-fix, random codes of all classes | 10.2 (no gain over 9.6 scalar) |
+
+So the honest speed claim is narrow: with SIMD and homogeneous in-zone data a software decoder
+is within 1.7x of the hardware cast, and it degrades to parity when classes are mixed.
+
+### F-12 — the "0 non-canonical" claim was stride-limited, and the true number is 2 *redundant* zeros
+
+The exhaustive verifier used to sample canonicality every 61st code (`--stride 61`) for speed,
+which skipped exactly the two codes where encode(decode(c)) != c. Running with `--stride 1`
+over all 2^32 codes of every format finds them:
+
+```
+a21: non-canonical code 20000000 (value 0 -> 00000000)
+a21: non-canonical code a0000000 (value -0 -> 80000000)
+```
+
+They are `BODY` with `scale = 0` and `significand = 0`, i.e. the subnormal encoding of zero,
+which is unavoidable once zero has no class of its own. The encoder emits the canonical zero,
+so the code space has 2 redundant codes per 2^32 (one per sign). Resolution: the verifier now
+counts them in a separate `redundant_zero` column and asserts it is exactly 2, the claim is
+restated as "0 canonicality defects, 2 redundant zeros", and the limitation is written down as
+SPEC §9 L-5. The lesson is recorded because it is general: a sampled verifier must say which
+codes it skipped, or it will certify the two it never looked at.
+
+Running every code also exposed a second verifier defect, in A23: 56 codes were reported
+non-canonical, e.g.
+
+```
+a23: non-canonical code 0403ffff (value 4.0000000002328306 -> 04040000)
+```
+
+In exact arithmetic those codes *are* canonical (`A23.encode_frac(A23.decode_frac(0x0403FFFF))
+== 0x0403FFFF`, pinned by `test_a23_deep_ring_codes_are_canonical_in_exact_arithmetic`). Their
+exact values need 54 bits, so the `double` the verifier decoded to is a *different* real number
+than the code's value — a below-double-resolution case (L-3). The verifier's heuristic
+(`gap < 2^(e-34)`) only covered the A21/A22 geometry; it is now an exact bit-span test
+(`highest bit of the nucleus` to `lowest bit of u` must fit in 53 bits), and all four formats
+report `noncanonical = 0, redundant_zero = 2` over every one of the 2^32 codes.

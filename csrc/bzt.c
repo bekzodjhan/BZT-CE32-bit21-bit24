@@ -91,17 +91,6 @@ static int err_cmp(uint64_t r1, int e1, uint64_t r2, int e2)
     return (v1 > v2) - (v1 < v2);
 }
 
-static int cand_less(cand a, cand b, double x)
-{
-    double da = fabs(a.value - x), db = fabs(b.value - x);
-    if (da != db) return da < db;
-    unsigned ca = (a.code >> CLASS_SHIFT) & 3u, cb = (b.code >> CLASS_SHIFT) & 3u;
-    if (ca != cb) return ca < cb;
-    unsigned pa = a.code & 1u, pb = b.code & 1u;
-    if (pa != pb) return pa < pb;
-    return a.code < b.code;
-}
-
 /* Exact error of the candidate `nn + u(r)` against the real value `a = n0 + fp`, expressed
  * as resid * 2^-52 with resid an integer (all ring grids have denominators <= 2^49). */
 static void ring_exact_err(const afmt *f, const double *n0, const double *fp, uint32_t nn,

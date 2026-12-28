@@ -26,7 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from bzt_ce32 import FORMATS                                     # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parents[1] / "results"
-FMTS = ["p24", "a21", "a21_fix", "a22", "a23", "posit32_es2", "q16.16"]
+FMTS = ["p24", "a21h", "a21", "a21_fix", "a22", "a23", "posit32_es2", "q16.16"]
 
 
 def q(name: str, x):
@@ -53,6 +53,31 @@ def dot(n: int, rng):
         # storage mode: quantised operands, binary64 accumulation
         storage = float(np.dot(qa, qb))
         # arithmetic mode: quantise after each multiply and each addition
+        acc = 0.0
+        for x, y in zip(qa, qb):
+            acc = q1(name, acc + q1(name, float(x) * float(y)))
+        out[name] = (rel_err(np.array([storage]), np.array([ref])),
+                     rel_err(np.array([acc]), np.array([ref])))
+    f32 = float(np.dot(a.astype(np.float32), b.astype(np.float32)))
+    out["float32"] = (rel_err(np.array([f32]), np.array([ref])),)
+    return out
+
+
+def dot_prices(n: int, rng):
+    """Dot product of market-shaped data: prices near integers with cent gaps x quantities.
+
+    This is the workload BZT is designed for (SPEC §8A): `a` sits in the zone, close to whole
+    USDT, `b` is an ordinary magnitude.
+    """
+    whole = rng.integers(1, 128, n).astype(np.float64)
+    gap = rng.integers(0, 100, n).astype(np.float64) / 100.0
+    a = whole + gap
+    b = rng.standard_normal(n) * 0.5
+    ref = float(np.dot(a, b))
+    out = {}
+    for name in FMTS:
+        qa, qb = q(name, a), q(name, b)
+        storage = float(np.dot(qa, qb))
         acc = 0.0
         for x, y in zip(qa, qb):
             acc = q1(name, acc + q1(name, float(x) * float(y)))
@@ -149,6 +174,7 @@ def main() -> None:
     n_mm = 32 if args.quick else 64
     rows = []
     for wl, res in (("dot", dot(n_dot, rng)),
+                    ("dot_prices", dot_prices(n_dot, rng)),
                     ("matmul", matmul(n_mm, rng)),
                     ("softmax", softmax(64, 512, rng)),
                     ("mlp_forward", mlp(512, rng)),

@@ -56,6 +56,8 @@ static int nrows;
 
 static double k_f32_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     double s = 0;
     for (long i = 0; i < n; i++) s += (double)(float)x[i];
     return s;
@@ -63,6 +65,8 @@ static double k_f32_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_f64_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     double s = 0;
     for (long i = 0; i < n; i++) s += x[i] * 1.0000000000000002;
     return s;
@@ -70,6 +74,8 @@ static double k_f64_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_a21_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     unsigned s = 0;
     for (long i = 0; i < n; i++) s ^= bf_encode(&BZT_A21, x[i]);
     return (double)s;
@@ -77,6 +83,8 @@ static double k_a21_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_a21f_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     unsigned s = 0;
     for (long i = 0; i < n; i++) s ^= bf_encode(&BZT_A21_FIX, x[i]);
     return (double)s;
@@ -84,6 +92,8 @@ static double k_a21f_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_a21h_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     unsigned s = 0;
     for (long i = 0; i < n; i++) s ^= bf_encode_hybrid(&BZT_A21H, x[i]);
     return (double)s;
@@ -91,6 +101,8 @@ static double k_a21h_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_posit_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     unsigned s = 0;
     for (long i = 0; i < n; i++) s ^= posit32_encode(x[i]);
     return (double)s;
@@ -98,6 +110,8 @@ static double k_posit_encode(const double *x, long n, uint32_t *c, double *y)
 
 static double k_q16_encode(const double *x, long n, uint32_t *c, double *y)
 {
+    (void)c;
+    (void)y;
     long long s = 0;
     for (long i = 0; i < n; i++) {
         double q = rint(x[i] * 65536.0);

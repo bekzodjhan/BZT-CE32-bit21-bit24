@@ -1,0 +1,6 @@
+kernel,ns_per_value
+scalar_a21_fix,9.692
+avx2_a21_fix,10.196
+f32_cast,0.307
+scalar_a21_fix_ring,5.554
+avx2_a21_fix_ring,0.502
