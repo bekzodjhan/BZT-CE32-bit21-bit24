@@ -1,5 +1,7 @@
 # BZT-CE32
 
+[![tests](https://github.com/bekzodjhan/BZT-CE32-bit21-bit24/actions/workflows/tests.yml/badge.svg)](https://github.com/bekzodjhan/BZT-CE32-bit21-bit24/actions/workflows/tests.yml)
+
 A 32-bit numeric format family that spends its bits on **absolute precision inside a bounded
 integer range** instead of relative precision everywhere, plus the measurements that show
 when that is worth it and when it is not.
@@ -61,7 +63,7 @@ benchmarks; `gcc` for the native verification and speed numbers.
 
 ```
 python3 -m venv .venv && . .venv/bin/activate
-pip install numpy pytest           # mpmath only if you re-run the old suites
+pip install -r requirements.txt    # numpy + pytest (mpmath only for the old suites)
 python3 -m pytest tests -q
 make -C csrc                       # builds build/{exhaustive,selftest,bench}
 ```
