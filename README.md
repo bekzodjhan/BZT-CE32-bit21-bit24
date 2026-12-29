@@ -214,10 +214,26 @@ than the Kulisch exact accumulator**, because an A21-fix value is an integer mul
 | `csrc/` | C core (encode/decode/accumulator), exhaustive verifier, vector self-test, benchmark |
 | `tests/` | 260 tests, one file per claim |
 
-## 8. Status
+## 8. Where this lives
+
+This package is the continuation of `Bekzodjon-Teoriyasi/BZT-CE32` (source commit `1d92a78`).
+From v1.3.0 onward the work moves to the public repository **`BZT-CE32-bit21-bit24`**; the older
+generations (BZT-R, V2, V3 — `bzt30.py`, `bzt3_ring.py`, `bench/formats.py`) stay in their
+original repositories, and `archive/` keeps the copies the tests load.
+
+The repository name refers to the two significand widths the family is built from: **21 bits**
+(the adaptive RING format, `M = 21`) and **24 bits** (the IEEE-shaped reference, `M = 23 + 1
+implicit` = P24). The 32-bit layout is the same in both; what changes is where the bits sit.
+
+Paths inside `SPECIFICATION.md`, `docs/` and `results/ce32_v1/REPORT.md` are relative to this
+package root (in the original monorepo the package lived under `BZT-CE32/`).
+
+---
+
+## 9. Status
 
 * Specification: complete for A21H/A21/A21-fix/A22/A23, P24, Q16.16, posit32 es=2.
-* Tests: 262 passing; C self-test 16,040 Python vectors + 1.6e6 random doubles, both C paths
+* Tests: 277 passing; C self-test 16,040 Python vectors + 1.6e6 random doubles, both C paths
   bit-identical; `acc46` exact dot checked bit-for-bit against `Fraction` arithmetic.
 * Exhaustive code space: every one of the 2^32 codes of each of the four adaptive formats,
   checked on **every** code (not sampled) — 0 canonicality defects, 0 monotonicity violations,
