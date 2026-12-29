@@ -6,7 +6,7 @@ A 32-bit numeric format family that spends its bits on **absolute precision insi
 integer range** instead of relative precision everywhere, plus the measurements that show
 when that is worth it and when it is not.
 
-Status: **research prototype, v1.3.0.** The specification is complete and every claim in it
+Status: **research prototype, v1.3.1.** The specification is complete and every claim in it
 is backed by a test or a CSV in `results/`. Nothing here is production-ready and nothing here
 has been in silicon.
 
@@ -17,7 +17,7 @@ speed, memory, ordering, ML — is `results/ce32_v1/REPORT.md`; its numbers are 
 `benchmarks/v1_*.py` and `csrc/exhaustive.c`.
 
 ```
-python3 -m pytest tests -q        # 277 tests
+python3 -m pytest tests -q        # 319 tests
 make -C csrc check                # bit-exactness vs Python + all 2^32 codes decoded
 python3 benchmarks/v1_accuracy.py # -> results/ce32_v1/accuracy.csv
 python3 benchmarks/v1_report.py   # -> results/ce32_v1/tables.md (all report tables)
@@ -223,9 +223,12 @@ From v1.3.0 onward the work moves to the public repository **`BZT-CE32-bit21-bit
 generations (BZT-R, V2, V3 — `bzt30.py`, `bzt3_ring.py`, `bench/formats.py`) stay in their
 original repositories, and `archive/` keeps the copies the tests load.
 
-The repository name refers to the two significand widths the family is built from: **21 bits**
-(the adaptive RING format, `M = 21`) and **24 bits** (the IEEE-shaped reference, `M = 23 + 1
-implicit` = P24). The 32-bit layout is the same in both; what changes is where the bits sit.
+The repository name refers to the two significand sizes the family can afford from one 32-bit
+word: **21 bits** — the core of A21, which is what is left for the significand when a 2-bit
+class field and an 8-bit scale are paid (`M = 29 - E`) — and **24 bits** — the significand of
+the IEEE-shaped P24 reference, which spends no class bits and takes the implicit leading one
+(`sig = 32 - E`). They are alternatives for the same eight scale bits, not two halves of one
+word: `1 + 2 + 8 + 24 = 35 > 32`. See SPECIFICATION §17.4 and `tests/test_bit_budget.py`.
 
 Paths inside `SPECIFICATION.md`, `docs/` and `results/ce32_v1/REPORT.md` are relative to this
 package root (in the original monorepo the package lived under `BZT-CE32/`).

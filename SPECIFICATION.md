@@ -535,6 +535,41 @@ user selects.
 5. **`u(r) = 0` for `r = 0`** in the hull grid (a canonical zero offset), so the ring `n = 0`
    never encodes and `n ≥ 1` always holds for canonical ring codes.
 
+### 17.4 The bit-budget identity — what "21" and "24" mean
+
+Every layout in the family occupies **exactly** 32 bits: the core (the significand, or the
+nucleus of the RING class) takes its share, and the remaining bits are the sign, the class and
+the scale. Nothing is left unused and nothing crosses bit 31:
+
+| format | BODY: `s` \| `class` \| `E` \| core | total | RING: `s` \| `class` \| `n` \| `r` | total |
+|---|---|---|---|---|
+| A21H N=7 | 31 \| 30..29 \| 28..21 (8) \| 20..0 (21) | 32 | 31 \| 30..29 \| 28..22 (7) \| 21..0 (22) | 32 |
+| A21H N=9 | 31 \| 30..29 \| 28..19 (10) \| 18..0 (19) | 32 | 31 \| 30..29 \| 28..20 (9) \| 19..0 (20) | 32 |
+| A22 | 31 \| 30..29 \| 28..22 (7) \| 21..0 (22) | 32 | 31 \| 30..29 \| 28..23 (6) \| 22..0 (23) | 32 |
+| A23 | 31 \| 30..29 \| 28..23 (6) \| 22..0 (23) | 32 | 31 \| 30..29 \| 28..24 (5) \| 23..0 (24) | 32 |
+| P24 (= binary32) | 31 \| – \| 30..23 (8) \| 22..0 (23) + 1 implicit | 32 | – | – |
+
+Two identities generate the whole table:
+
+```
+with a 2-bit class field:   M_body = 32 - 1 - 2 - E = 29 - E     (E=8 -> 21, E=7 -> 22, E=6 -> 23)
+IEEE, implicit bit, no class:  significand = 32 - 1 - E + 1 = 32 - E   (E=8 -> 24)
+RING nucleus + ring:        N + F = 29                            (N=7 -> F=22, N=9 -> F=20)
+```
+
+So **21 and 24 are the two alternative cores for the same eight scale bits**, not two halves
+of one word: 21 is the core you can afford when a 2-bit class field is present, 24 is the core
+you get when you spend no class bits and take the implicit leading one. Together they need
+`1 + 2 + 8 + 24 = 35 > 32` bits, which is why the family offers them as separate formats and
+why A21 pays exactly three significand bits (one implicit + two class) against binary32.
+
+The RING class does not split "the 21 and the 24" between itself: it replaces the 21-bit core
+with a 7-bit nucleus plus a 22-bit ring code — the same 29 payload bits spent on a different
+decomposition (which integer, then which fraction of the cell).
+
+`tests/test_bit_budget.py` enforces every row of the table: field sums, field adjacency, full
+coverage of bits 31..0, the two identities, and that no encoded extreme leaves the 32-bit word.
+
 ### 17.3 Conformance evidence
 
 | claim | evidence |

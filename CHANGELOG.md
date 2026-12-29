@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.1 — 2026-12-29
+
+### Added
+* `tests/test_bit_budget.py` (42 tests) — the bit-budget rule made machine-checkable: for every
+  format, `1 + 2 + E + M == 32` (BODY) and `1 + 2 + N + F == 32` (RING), fields adjacent and
+  covering bits 31..0 with no gap or overlap, `M == 29 - E`, `F == 29 - N`, the P24 identity
+  `1 + 8 + 23 (+1 implicit) == 32`, and no encoded extreme leaving the word.
+* SPECIFICATION §17.4 — the bit-budget identity. "21" and "24" are the two cores affordable
+  from eight scale bits (with a class field: `29 - E`; IEEE implicit bit: `32 - E`), which
+  cannot coexist: `1 + 2 + 8 + 24 = 35 > 32`.
+
+### Changed
+* README §8 — the 21/24 wording: 21 is A21's *BODY* core, not "the RING format" (the RING
+  class spends 7 + 22). Tests: 319.
+
 ## 1.3.0 — 2026-12-28
 
 The v1 pass: the approved configuration is implemented, measured end to end and written up as
