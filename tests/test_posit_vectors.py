@@ -78,3 +78,20 @@ def test_agrees_with_repository_implementation_for_positive_values():
         theirs = posit_encode(float(text))
         assert mine == theirs, text
         assert decode_frac(mine) == pytest.approx(posit_decode(theirs), rel=1e-15)
+
+
+def test_underflow_rounds_towards_zero_not_to_maxpos():
+    """F-A10: the encoder used to saturate every underflow to maxpos (1e-45 -> 1.3e36)."""
+    from fractions import Fraction
+
+    assert encode_frac(Fraction("1e-45")) == 0
+    assert encode_frac(Fraction("1e-40")) == 0
+    assert encode_frac(Fraction("-1e-45")) == 0        # posit has no -0: 0x80000000 is NaR
+    # the smallest grid points must round-trip through the regime-only codes
+    for code in (1, 2, 3, 4):
+        assert encode_frac(decode_frac(code)) == code
+    # a value just above minpos rounds to minpos, not to zero
+    assert encode_frac(decode_frac(1)) == 1
+    assert encode_frac(decode_frac(1) * Fraction(9, 10)) == 1
+    # and an overflow still saturates to maxpos
+    assert encode_frac(Fraction(10) ** 40) == 0x7FFFFFFF
