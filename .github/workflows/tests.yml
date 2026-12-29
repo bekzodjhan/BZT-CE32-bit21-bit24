@@ -1,0 +1,53 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip pytest numpy
+      - run: python -m pytest tests -q
+
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install numpy
+      - run: make -C csrc
+      - name: encoder vectors vs Python
+        run: python3 csrc/gen_vectors.py | csrc/build/selftest
+      - name: fast path vs reference
+        run: python3 csrc/gen_vectors.py | csrc/build/selftest_fast
+      - name: v1 hybrid vectors (N=7 and N=9)
+        run: python3 csrc/gen_vectors_v1.py | csrc/build/selftest_v1
+      - name: AVX2 kernel harness
+        run: csrc/build/bench3
+
+  # The 2^32-code sweep takes ~25 minutes; run it on demand, not on every push.
+  exhaustive:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install numpy
+      - run: make -C csrc
+      - run: python3 benchmarks/exhaustive.py --stride 1
