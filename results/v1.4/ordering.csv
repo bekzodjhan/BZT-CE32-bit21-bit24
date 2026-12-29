@@ -1,0 +1,25 @@
+format,check,n,violations,note
+a21h14,class_order,100000,0,"within a class, code order is value order"
+a21h14,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21h14,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21h14,random_codes,100000,0,decode is total over 2^32
+a21h14,order_key_inversions,100000,4,sorting codes by order_key is not the value order (F-A2)
+a21h14_n9,class_order,100000,0,"within a class, code order is value order"
+a21h14_n9,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21h14_n9,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21h14_n9,random_codes,100000,0,decode is total over 2^32
+a21h14_n9,order_key_inversions,100000,4,sorting codes by order_key is not the value order (F-A2)
+a21h,class_order,100000,0,"within a class, code order is value order"
+a21h,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21h,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21h,random_codes,100000,0,decode is total over 2^32
+a21h,order_key_inversions,100000,4,sorting codes by order_key is not the value order (F-A2)
+a21,class_order,100000,0,"within a class, code order is value order"
+a21,encode_monotone,100000,0,x1 < x2 => F(x1) <= F(x2)
+a21,roundtrip,100000,0,encode(decode(encode(x))) == encode(x)
+a21,random_codes,100000,0,decode is total over 2^32
+a21,order_key_inversions,100000,2,sorting codes by order_key is not the value order (F-A2)
+a21h14,sort_key_order,100000,0,sorting codes by sort_key is the exact value order
+a21h14,sort_key_vs_double,119884,0,17498 adjacent canonical pairs are equal in binary64 but distinct in the format (L-3)
+a21h14_n9,sort_key_order,100000,0,sorting codes by sort_key is the exact value order
+a21h14_n9,sort_key_vs_double,119615,0,8191 adjacent canonical pairs are equal in binary64 but distinct in the format (L-3)
