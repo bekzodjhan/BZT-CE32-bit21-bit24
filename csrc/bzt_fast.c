@@ -220,20 +220,24 @@ uint32_t bf_encode(const afmt *f, double x)
     return sgn | (ok ? body : BF_CANON_INF);
 }
 
-uint32_t bf_encode_hybrid(const afmt *f, double x)
+/* Shared hybrid encoder. `canon_inf` is the format's canonical infinity and `zero` the
+ * canonical zero code: v1.3 keeps +-INF in class 2 and +-0 in class 0, v1.4 moves both into
+ * BODY, which is the only difference between the two versions. */
+static uint32_t encode_hybrid_core(const afmt *f, double x, uint32_t canon_inf, uint32_t zero)
 {
     uint64_t bits;
     memcpy(&bits, &x, 8);
     uint32_t sgn = (uint32_t)(bits >> 63) << 31;
     uint64_t mag = bits & 0x7FFFFFFFFFFFFFFFULL;
-    if (mag == 0) return sgn;
-    if (mag > 0x7FF0000000000000ULL) return sgn | BF_CANON_NAN;
-    if (mag == 0x7FF0000000000000ULL) return sgn | BF_CANON_INF;
+    if (mag == 0) return sgn | zero;
+    if (mag > 0x7FF0000000000000ULL) return sgn | BF_V14_CANON_NAN;
+    if (mag == 0x7FF0000000000000ULL) return sgn | canon_inf;
     double a = x < 0 ? -x : x;
     int ok;
     double be, he, fe;
     uint32_t body = encode_body(f, a, 0, &ok, &be);
-    if (a < 1.0 || a >= (double)(1u << f->N)) return sgn | (ok ? body : BF_CANON_INF);
+    if (body == 0u) body = zero;          /* underflow: the format's canonical +-0 (F-13) */
+    if (a < 1.0 || a >= (double)(1u << f->N)) return sgn | (ok ? body : canon_inf);
     afmt hull = *f, fix = *f;
     hull.grid = 1;
     fix.grid = 0;
@@ -267,6 +271,132 @@ uint32_t bf_encode_hybrid(const afmt *f, double x)
         }
     }
     return sgn | pick;
+}
+
+uint32_t bf_encode_hybrid(const afmt *f, double x)
+{
+    return encode_hybrid_core(f, x, BF_CANON_INF, 0u);
+}
+
+uint32_t bf_encode_v14(const afmt *f, double x)
+{
+    return encode_hybrid_core(f, x, BF_V14_CANON_INF, BZT_BODY << BF_CLASS_SHIFT);
+}
+
+double bf_decode_v14(const afmt *f, uint32_t code)
+{
+    unsigned cls = (code >> BF_CLASS_SHIFT) & 3u;
+    uint32_t sign = code & BF_SIGN;
+    if (cls == BZT_NAN) return NAN;
+    if (cls == BZT_BODY) return bf_decode(f, code);        /* E = 0xFF -> +-INF */
+    afmt g = *f;
+    g.grid = (cls == BZT_RING) ? 1 : 0;                    /* 00 hull, 10 uniform, no hole */
+    uint32_t c2 = (BZT_RING << BF_CLASS_SHIFT) | (code & ((1u << BF_CLASS_SHIFT) - 1));
+    double v = bf_decode(&g, c2);
+    return sign ? -v : v;
+}
+
+/* ---------------------------------------------------------------- v1.4 exact order */
+/* Every finite value is sign * p * 2^-k with p < 2^128 and k <= 147, so the exact magnitude
+ * p * 2^(148-k) is an integer below 2^275 and fits in five 64-bit limbs. */
+
+#define V14_K_SCALE 148
+#define V14_LIMBS 5
+
+typedef struct { int bucket; uint64_t mag[V14_LIMBS]; } v14_key;
+
+static void v14_mag_shift(unsigned __int128 p, int shift, uint64_t out[V14_LIMBS])
+{
+    /* p < 2^128, so p << off needs three limbs and must be built from 64-bit pieces:
+     * shifting the 128-bit value itself would silently drop the top bits. */
+    for (int i = 0; i < V14_LIMBS; i++) out[i] = 0;
+    int limb = shift / 64, off = shift % 64;
+    uint64_t lo = (uint64_t)p, hi = (uint64_t)(p >> 64), w[3];
+    if (off == 0) {
+        w[0] = lo; w[1] = hi; w[2] = 0;
+    } else {
+        w[0] = lo << off;
+        w[1] = (hi << off) | (lo >> (64 - off));
+        w[2] = hi >> (64 - off);
+    }
+    for (int i = 0; i < 3 && limb + i < V14_LIMBS; i++) out[limb + i] = w[i];
+}
+
+/* 0 on success, 1 for NaN, 2 for infinity (bucket only). */
+static int v14_key_of(const afmt *f, uint32_t code, v14_key *k)
+{
+    unsigned cls = (code >> BF_CLASS_SHIFT) & 3u;
+    uint32_t payload = code & ((1u << BF_CLASS_SHIFT) - 1);
+    int neg = (code & BF_SIGN) != 0;
+    for (int i = 0; i < V14_LIMBS; i++) k->mag[i] = 0;
+    if (cls == BZT_NAN) { k->bucket = 6; return 1; }
+    if (cls == BZT_BODY) {
+        unsigned ef = payload >> f->M;
+        uint32_t m = payload & ((1u << f->M) - 1);
+        if (ef == (unsigned)f->emax) { k->bucket = neg ? 0 : 5; return 2; }
+        if (ef == 0) {
+            if (m == 0) { k->bucket = neg ? 2 : 3; return 0; }
+            v14_mag_shift((unsigned __int128)m, V14_K_SCALE - (f->bias + f->M - 1), k->mag);
+            k->bucket = neg ? 1 : 4;
+            return 0;
+        }
+        {
+            unsigned __int128 p = ((unsigned __int128)1 << f->M) | m;
+            int kk = f->bias + f->M - (int)ef;
+            if (kk < 0) { p <<= -kk; kk = 0; }
+            v14_mag_shift(p, V14_K_SCALE - kk, k->mag);
+        }
+        k->bucket = neg ? 1 : 4;
+        return 0;
+    }
+    {
+        afmt g = *f;
+        g.grid = (cls == BZT_RING) ? 1 : 0;
+        uint32_t n = payload >> f->F, r = payload & ((1u << f->F) - 1);
+        double u = ring_u_fast(&g, r);
+        /* u is dyadic: recover p and k exactly from its binary expansion */
+        uint64_t ub;
+        memcpy(&ub, &u, 8);
+        int ex = (int)((ub >> 52) & 0x7FF);
+        uint64_t frac = ub & ((1ull << 52) - 1);
+        int kk;
+        unsigned __int128 p;
+        if (ex == 0) { kk = 1074; p = frac; }             /* subnormal double: u < 2^-1022 */
+        else {
+            int e = ex - 1023;
+            p = frac | (1ull << 52);
+            kk = 52 - e;
+            while (kk > 0 && (p & 1) == 0) { p >>= 1; kk--; }
+            if (kk < 0) { p <<= -kk; kk = 0; }
+        }
+        if (p == 0) { k->bucket = neg ? 2 : 3; return 0; }
+        {
+            unsigned __int128 val = ((unsigned __int128)n << kk) + p;   /* n + u = val / 2^kk */
+            v14_mag_shift(val, V14_K_SCALE - kk, k->mag);
+        }
+    }
+    k->bucket = neg ? 1 : 4;
+    return 0;
+}
+
+static int v14_cmp_mag(const uint64_t a[V14_LIMBS], const uint64_t b[V14_LIMBS])
+{
+    for (int i = V14_LIMBS - 1; i >= 0; i--)
+        if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    return 0;
+}
+
+int bf_cmp_v14(const afmt *f, uint32_t a, uint32_t b)
+{
+    v14_key ka, kb;
+    v14_key_of(f, a, &ka);
+    v14_key_of(f, b, &kb);
+    if (ka.bucket != kb.bucket) return ka.bucket < kb.bucket ? -1 : 1;
+    if (ka.bucket == 6 || ka.bucket == 0 || ka.bucket == 5) return 0;   /* NaN / +-INF */
+    {
+        int c = v14_cmp_mag(ka.mag, kb.mag);
+        return ka.bucket == 1 ? -c : c;          /* negatives: larger magnitude sorts first */
+    }
 }
 
 /* ---------------------------------------------------------------- posit32 es=2 */

@@ -3,7 +3,7 @@ CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -fno-fast-math -ffp-contract=off
 LDLIBS  ?= -lm
 BUILD   := build
 
-all: $(BUILD)/exhaustive $(BUILD)/selftest $(BUILD)/bench $(BUILD)/selftest_fast $(BUILD)/bench2 $(BUILD)/bench3 $(BUILD)/selftest_v1 $(BUILD)/bench_v1
+all: $(BUILD)/exhaustive $(BUILD)/selftest $(BUILD)/bench $(BUILD)/selftest_fast $(BUILD)/bench2 $(BUILD)/bench3 $(BUILD)/selftest_v1 $(BUILD)/bench_v1 $(BUILD)/selftest_v14
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -25,7 +25,13 @@ $(BUILD)/exhaustive: exhaustive.c bzt.c bzt_fast.c | $(BUILD)
 $(BUILD)/selftest_v1: selftest_v1.c bzt.c bzt_fast.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
 
+$(BUILD)/bench_v14: bench_v14.c bzt.c bzt_fast.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
+
 $(BUILD)/bench_v1: bench_v1.c bzt.c bzt_fast.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
+
+$(BUILD)/selftest_v14: selftest_v14.c bzt.c bzt_fast.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $< bzt.c bzt_fast.c $(LDLIBS)
 
 $(BUILD)/bench3: bench3_avx2.c bzt.c bzt_fast.c | $(BUILD)
