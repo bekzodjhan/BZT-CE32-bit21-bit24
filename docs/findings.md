@@ -24,6 +24,10 @@ where it matters.
 ## 2. Defects found (each has an executable test in `tests/test_prior_art_bugs.py`)
 
 ### F-01 — `bench/formats.py::posit_encode` destroys the sign of negative posits
+> **Status 2026-12-28: fixed upstream.** The current `bekzodjhan/Bekzodjon-Teoriyasi` main
+> negates the input before encoding, so the sign survives. The same encoder still saturates
+> every *underflow* to `maxpos` (our finding F-A10), so `bzt_ce32/posit.py` remains the
+> comparison baseline. The text below is the state at the time of this audit.
 `encode` builds the word as `sign | regime | …` and then shifts left by `nbits`, pushing the
 sign bit out of the 32-bit word: `posit_encode(-1.0)` returns a value `>= 2^32` and
 `posit_decode` of it returns `+1.0`. Every negative posit measurement produced with that
