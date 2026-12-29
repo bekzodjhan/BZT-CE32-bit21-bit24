@@ -6,9 +6,25 @@ A 32-bit numeric format family that spends its bits on **absolute precision insi
 integer range** instead of relative precision everywhere, plus the measurements that show
 when that is worth it and when it is not.
 
-Status: **research prototype, v1.3.1.** The specification is complete and every claim in it
-is backed by a test or a CSV in `results/`. Nothing here is production-ready and nothing here
-has been in silicon.
+Status: **research prototype, v1.4.0.** The specification is complete and every claim in it is
+backed by a test or a CSV in `results/`. Nothing here is production-ready and nothing here has
+been in silicon.
+
+**v1.4 (current):** the same 32-bit word with **one meaning per code**. v1.3 overloaded class
+`10` (uniform ring for every payload *except* zero, which was ±INF); v1.4 moves ±INF to the code
+BODY already reserved for it, so class is a pure statement about the bits, `decode` is total, and
+`sort_key` gives the exact value order over all 2^32 codes without binary64. Normative:
+`docs/SPECIFICATION_v1.4.md`. Measured comparison: `docs/FORMAT_COMPARISON.md`. Exhaustive sweep
+of all 2^32 codes, both formats, stride 1: `results/v1.4/exhaustive_v14.csv` (0 value-losing
+duplicates, 0 unexplained non-canonical codes). The v1.3 design stays importable (`a21h`,
+`a21h_n9`) and its results stay in `results/ce32_v1/` (with a `NOTICE.md`: the posit32 rows there
+predate two baseline fixes).
+
+**Known issues, in the open:** `dot_exact_codes` returns a wrong answer for A21H codes without
+raising (F-A16, pinned by two `xfail` tests), the exhaustive driver crashes on the primary format
+(F-A13), and CI never runs the C/Python parity test (F-A15). Status, evidence and the fix plan:
+[`docs/STATUS.md`](docs/STATUS.md), [`docs/AUDIT_v1.4.md`](docs/AUDIT_v1.4.md),
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 **v1 configuration:** the format is **A21H with N = 7** (zone `[1,128)`), with **A21H N = 9**
 (zone `[1,512)`, wider exponent range, 4x coarser in-zone) as the measured alternative and
@@ -17,10 +33,15 @@ speed, memory, ordering, ML — is `results/ce32_v1/REPORT.md`; its numbers are 
 `benchmarks/v1_*.py` and `csrc/exhaustive.c`.
 
 ```
-python3 -m pytest tests -q        # 319 tests
+python3 -m pytest tests -q        # 367 passed, 2 xfailed (F-A16)
 make -C csrc check                # bit-exactness vs Python + all 2^32 codes decoded
 python3 benchmarks/v1_accuracy.py # -> results/ce32_v1/accuracy.csv
 python3 benchmarks/v1_report.py   # -> results/ce32_v1/tables.md (all report tables)
+python3 benchmarks/v14_accuracy.py # -> results/v1.4/accuracy*.csv (v1.4, incl. binary64)
+python3 benchmarks/v14_special.py  # -> results/v1.4/special*.csv
+python3 benchmarks/v14_ordering.py # -> results/v1.4/ordering.csv (sort_key vs order_key)
+python3 benchmarks/v14_speed.py    # -> results/v1.4/speed.csv (native C)
+python3 benchmarks/v14_ml.py       # -> results/v1.4/ml.csv
 ```
 
 ## 1. What is in the family
@@ -30,7 +51,7 @@ python3 benchmarks/v1_report.py   # -> results/ce32_v1/tables.md (all report tab
 | **BZT-P24** | 1 sign + 8 exponent + 23 fraction | **exactly IEEE-754 binary32.** Implemented to prove it is binary32 and not to claim a new format. The BZT part is the exact accumulator (§4). |
 | **BZT-A21** | 1 sign + 2 class + 8 scale + 21 significand (RING: 7 nucleus + 22 ring) | the recommended adaptive format: binary32's range, 2^-23 absolute precision throughout `[1,128)` |
 | **BZT-A21-fix** | same, uniform ring grid | the "safe" variant: flat 2^-23 precision in the zone, killing the near-integer win |
-| **BZT-A21H** | same geometry, **class field selects the grid** (00 = hull ring, 10 = uniform ring) | **the format.** Pointwise `min(hull, fix, BODY)` error: inside `[1,128)` it beats binary32 by 4x-16x per binade and by 100x-275,000x near an integer. Holds 2.965e9 distinct finite values (69 % of binary32's 4.278e9). |
+| **BZT-A21H v1.4** | same geometry, **class field selects the grid** (00 = hull ring, 10 = uniform ring, 01 = BODY, 11 = NaN; ±INF is BODY `E=0xFF`) | **the format.** Pointwise `min(hull, uniform, BODY)` error. Inside `[1,128)` the absolute error is `2^-23`; the *relative* error beats binary32 only on `[8,128)` (4x at `[8,32)`, 16x at `[32,128)`), is at parity on `[2,8)`, and is 4x worse on `[0.25,2)` and above 128. Near an integer it wins by 275,000x at `d = 1e-9` down to 16x at `d = 0.1` (`docs/FORMAT_COMPARISON.md` §2.6). Holds 2.965e9 distinct finite values (69 % of binary32's 4.278e9). |
 | **BZT-A21H N=9** | same machine, E=10 M=19 F=20 | zone `[1,512)`, binary64-like exponent range, 4x coarser in-zone precision; a different product, not a better one |
 | **BZT-A22 / A23** | 7/22 and 6/23 scale/significand splits | the same machine with a wider/narrower zone; measured, not recommended |
 | baselines | Q16.16, posit32 es=2 | implemented in the same package so the comparison is like-for-like |
@@ -165,8 +186,14 @@ plus median of 7 repetitions (`results/speed_fair.csv`, protocol in
 | posit32 es=2 (C) | 6.93 | **3.60** | 5.96 (decode+double add) | 5.4e-14 |
 | BZT-A21-fix | 8.34 | 3.67 | **3.57 (`acc46`)** | **0** |
 | BZT-A21 (hull) | 36.8 | 7.81 | — | — |
-| BZT-A21H | 42.2 | 8.60 | 3.57 on the uniform grid | **0** |
+| BZT-A21H | 42.2 | 8.60 | **not measured** — see note | — |
 | exact Kulisch accumulator on float32 | — | — | 28.1 | **0** |
+
+> **A21H exact accumulation is not measured.** `acc46` is exact on the `2^-23` grid, which covers
+> the uniform ring, BODY and hull codes with `g <= 5`; the fine hull codes that carry the
+> near-integer advantage are not on that grid (`(v-n)*2^23` is not an integer for `g >= 6`), and
+> `dot_exact_codes` currently misreads A21H codes as binary32 — finding **F-A16** in
+> `docs/AUDIT_v1.4.md`, pinned by two `xfail` tests. The 3.57 ns figure belongs to A21-fix.
 
 Vectorised (`csrc/bench3_avx2.c`, `results/avx2.csv`, 8-wide, all values verified bit-exact
 against the scalar path): on in-zone market data, where every code in a block is a ring code,
@@ -207,7 +234,14 @@ than the Kulisch exact accumulator**, because an A21-fix value is an integer mul
 
 | file | content |
 |---|---|
-| `SPECIFICATION.md` | normative: bit layouts, encode/decode formulas, class rules, special values, error bounds with proofs, limitations |
+| `SPECIFICATION.md` | normative for v1.3: bit layouts, encode/decode formulas, class rules, special values, error bounds with proofs, limitations |
+| `docs/SPECIFICATION_v1.4.md` | normative for v1.4: one meaning per code, ±INF in BODY, canonical codes, tie-break, sort_key, duplicate counts, error bounds |
+| `docs/FORMAT_COMPARISON.md` | every measured comparison against binary32, binary64, posit32 es=2 and Q16.16: accuracy, specials, speed, storage, ML, ordering |
+| `docs/AUDIT_v1.3.1.md` | audit of v1.3.1 with the v1.4 resolution status of each finding (F-A1…F-A11) |
+| `docs/STATUS.md` | one page: what exists, what is measured, what is broken, what happens next |
+| `docs/AUDIT_v1.4.md` | audit of the repository as a deliverable: findings F-A13…F-A21, with reproductions |
+| `docs/ROADMAP.md` | P0–P3 plan with definitions of done and paste-ready task prompts |
+| `results/ce32_v1/NOTICE.md` | why the posit32 rows in the v1.3 results are artefacts |
 | `docs/findings.md` | review of the existing BZT code, defects F-01…F-06 with reproductions, audit of the handoff document's numbers |
 | `docs/design-decisions.md` | D-1…D-10: every design choice with the measurement that forced it |
 | `results/README.md` | all measured tables, generated from the CSVs |
