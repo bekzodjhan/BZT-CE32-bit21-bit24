@@ -1,8 +1,8 @@
 """Posit32 es=2 baseline: validation against published test vectors and against the
 repository's own implementation (which is correct for positive values only, see F-01)."""
+import importlib.util
 import math
 import pathlib
-import sys
 
 import pytest
 
@@ -61,12 +61,18 @@ def test_posit_roundtrip_is_idempotent():
         assert encode_frac(float(decode_frac(c))) == c
 
 
-@pytest.mark.skipif(not (pathlib.Path(__file__).resolve().parents[2] / "bench" / "formats.py").exists(),
-                    reason="repository bench/formats.py not present")
+_HERE = pathlib.Path(__file__).resolve()
+_BENCH = _HERE.parents[2] / "bench" / "formats.py"           # monorepo layout
+if not _BENCH.exists():
+    _BENCH = _HERE.parents[1] / "archive" / "bench_formats.py"  # standalone repo
+
+
+@pytest.mark.skipif(not _BENCH.exists(), reason="bench/formats.py not present")
 def test_agrees_with_repository_implementation_for_positive_values():
-    root = pathlib.Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(root))
-    from bench.formats import posit_decode, posit_encode       # noqa: E402
+    spec = importlib.util.spec_from_file_location("bench_formats_under_test", _BENCH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    posit_decode, posit_encode = mod.posit_decode, mod.posit_encode
     for text in ("0.001", "0.5", "1", "1.5", "3.25", "100", "1e20", "1e-20"):
         mine = encode_frac(text)
         theirs = posit_encode(float(text))

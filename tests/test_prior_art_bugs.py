@@ -11,9 +11,15 @@ import sys
 
 import pytest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]          # repository root
+_HERE = pathlib.Path(__file__).resolve()
+ROOT = _HERE.parents[2]                                     # monorepo root
 RING_PATH = ROOT / "v2-yadro-halqa" / "bzt3" / "ring.py"
 BENCH_PATH = ROOT / "bench" / "formats.py"
+# standalone repo (BZT-CE32-bit21-bit24): the same modules under archive/
+if not RING_PATH.exists():
+    RING_PATH = _HERE.parents[1] / "archive" / "bzt3_ring.py"
+if not BENCH_PATH.exists():
+    BENCH_PATH = _HERE.parents[1] / "archive" / "bench_formats.py"
 
 
 def _load(name, path):
@@ -127,8 +133,8 @@ def test_f05_documented_v2_layout_cannot_separate_1_from_1_plus_1e7(ring):
 def test_f01_repository_posit_encoder_drops_the_sign():
     """`bench/formats.py::posit_encode` shifts the sign bit out of the word for negative
     inputs, so every negative posit value decodes as its absolute value."""
-    sys.path.insert(0, str(ROOT))
-    from bench.formats import posit_decode, posit_encode
+    bench = _load("bench_formats_under_test", BENCH_PATH)
+    posit_decode, posit_encode = bench.posit_decode, bench.posit_encode
     for v in (-1.0, -2.0, -0.5, -3.25):
         code = posit_encode(v, 32, 2)
         assert code >= (1 << 32)                        # wider than 32 bits
