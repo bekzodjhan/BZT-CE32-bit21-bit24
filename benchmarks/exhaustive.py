@@ -65,6 +65,7 @@ def main() -> None:
         print(f"{f:10s} {tot['codes']:12d} {tot['canonical']:13d} "
               f"{tot['checked_canonical']:13d} {tot['ring_zero']:11d} {tot['body_in_zone']:12d}"
               f"  below_double={tot['below_double_resolution']}")
+        # F-A13: false for the v1.4 hybrids (205,783,040 legal duplicates); see AUDIT.md
         assert tot["noncanonical"] == 0, (f, tot)
         assert tot["redundant_zero"] == EXPECTED_REDUNDANT_ZERO, (f, tot)
     print(f"\nwrote {args.out}")

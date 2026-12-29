@@ -20,6 +20,10 @@ duplicates, 0 unexplained non-canonical codes). The v1.3 design stays importable
 `a21h_n9`) and its results stay in `results/ce32_v1/` (with a `NOTICE.md`: the posit32 rows there
 predate two baseline fixes).
 
+**Start here if you want the state of the project in one file: [`AUDIT.md`](AUDIT.md)** — every
+known defect marked with severity and status, what is measured and strong, the roadmap, and
+paste-ready task prompts.
+
 **Known issues, in the open:** `dot_exact_codes` returns a wrong answer for A21H codes without
 raising (F-A16, pinned by two `xfail` tests), the exhaustive driver crashes on the primary format
 (F-A13), and CI never runs the C/Python parity test (F-A15). Status, evidence and the fix plan:
