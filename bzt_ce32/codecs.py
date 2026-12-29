@@ -69,6 +69,7 @@ FORMATS = {
 }
 
 # formats that are 32-bit and fully specified (usable as storage candidates)
+# F-A17: a21h14, a21h14_n9 and a21h_n9 are missing (P0-2 in AUDIT.md)
 CANDIDATES = ("p24", "a21h", "a21", "a21_fix", "a22", "a23")
 BASELINES = ("q16.16", "posit32_es2")
 

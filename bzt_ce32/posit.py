@@ -5,8 +5,9 @@ Written from the standard's bit definitions and validated against the published 
 `tests/test_posit_vectors.py`.
 
 This implementation exists because the encoder in `bench/formats.py` of this repository
-drops the sign bit for negative inputs (finding F-01 in `docs/findings.md`), which silently
-turns every negative posit value into its absolute value.
+dropped the sign bit for negative inputs (finding F-01 in `docs/findings.md`). That is fixed in
+the current `Bekzodjon-Teoriyasi` main, but the same encoder still saturates every *underflow*
+to `maxpos` — the bug fixed here as F-A10 — so it cannot be used as the comparison baseline.
 """
 from __future__ import annotations
 
@@ -40,7 +41,15 @@ def encode_frac(x, negative_zero: bool = False, nbits: int = NBITS, es: int = ES
         reglen = _regime_len(q)
         fb = (nbits - 1) - reglen - es
         if fb < 0:
-            return sign | maxpos
+            if k >= 0:
+                return sign | maxpos            # overflow saturates: posit has no infinity
+            # Underflow: below 2^-((nbits-1-es)*2^es) the regime alone fills the word and
+            # only the regime-boundary grid exists. Saturating to maxpos here (the old
+            # behaviour) turned 1e-45 into 1.3e36 — see F-A10 in docs/AUDIT_v1.3.1.md.
+            c = _encode_underflow(u, nbits, es)
+            # posit has no negative zero: 0x80000000 is NaR, so an underflowed negative
+            # value must encode as +0
+            return 0 if c == 0 else (sign | c)
         e = k - q * (1 << es)
         v = u / _pow2(k)                              # in [1,2), exact
         if fb > 60:
@@ -63,6 +72,29 @@ def encode_frac(x, negative_zero: bool = False, nbits: int = NBITS, es: int = ES
             code = (code << 1) | b
         code <<= (nbits - 1) - len(bits)
         return sign | code
+
+
+def _encode_underflow(u, nbits: int, es: int) -> int:
+    """Nearest code below the smallest regime-boundary grid point, ties to the even code."""
+    lo, hi = 0, 64
+    limit = 1 << (nbits - 2)
+    while hi < limit and decode_frac(hi, nbits, es) < u:
+        hi = min(hi * 2, limit)
+    if decode_frac(hi, nbits, es) <= u:
+        return hi
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if decode_frac(mid, nbits, es) <= u:
+            lo = mid
+        else:
+            hi = mid
+    vlo, vhi = decode_frac(lo, nbits, es), decode_frac(hi, nbits, es)
+    dlo, dhi = u - vlo, vhi - u
+    if dlo < dhi:
+        return lo
+    if dhi < dlo:
+        return hi
+    return lo if lo % 2 == 0 else hi
 
 
 def _pow2(k: int):

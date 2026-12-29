@@ -17,7 +17,9 @@
 #define BF_CANON_NAN 0x7FFFFFFFu
 #define BF_CANON_INF 0x40000000u
 
-/* hybrid: 00 = hull ring, 01 = BODY, 10 = uniform ring, 11 = inf (payload 0) / NaN */
+/* hybrid v1.3: 00 hull ring, 01 BODY, 10 uniform ring *except* payload 0 = +-inf, 11 NaN.
+ * hybrid v1.4 (bf_encode_v14 / bf_decode_v14): 10 is the uniform ring for every payload and
+ * +-inf lives in BODY's reserved exponent (0x3FE00000). */
 extern const afmt BZT_A21H;
 
 static inline double bf_pow2i(int e)

@@ -1,0 +1,7 @@
+os: Linux-6.8.0-1055-gke-x86_64-with-glibc2.41
+python: 3.13.15
+machine: x86_64
+cpu: AMD EPYC 9B14
+cpus: 4
+compiler: gcc (Debian 14.2.0-19) 14.2.0
+flags: -O2 -std=c11 (no -ffast-math, no -march=native)

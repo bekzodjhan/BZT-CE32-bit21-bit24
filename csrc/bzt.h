@@ -21,7 +21,11 @@ typedef struct {
 extern const afmt BZT_A21, BZT_A22, BZT_A23;
 extern const afmt BZT_A21_FIX;
 
-enum { BZT_RING = 0, BZT_BODY = 1, BZT_INF = 2, BZT_NAN = 3 };
+/* class field. In v1.3 hybrids class 2 was "uniform ring, except payload 0 = infinity"; v1.4
+ * makes it the uniform ring unconditionally and moves infinity into BODY's reserved exponent,
+ * so BZT_RING_UNIFORM is the honest name and BZT_INF only survives for the v1.3 code path. */
+enum { BZT_RING = 0, BZT_BODY = 1, BZT_RING_UNIFORM = 2, BZT_NAN = 3,
+       BZT_INF = BZT_RING_UNIFORM };
 
 /* adaptive format */
 uint32_t af_encode(const afmt *f, double x);
@@ -33,6 +37,14 @@ uint32_t p24_encode(double x);
 double   p24_decode(uint32_t code);
 uint32_t q1616_encode(double x);
 double   q1616_decode(uint32_t code);
+
+/* v1.4 (one meaning per code): class 2 is always the uniform grid, +-INF is BODY E = 0xFF */
+#define BF_V14_CANON_INF 0x3FE00000u
+#define BF_V14_CANON_NAN 0x7FFFFFFFu
+uint32_t bf_encode_v14(const afmt *f, double x);
+double   bf_decode_v14(const afmt *f, uint32_t code);
+/* exact total order over all codes: -INF < neg < -0 < +0 < pos < +INF < NaN */
+int      bf_cmp_v14(const afmt *f, uint32_t a, uint32_t b);
 
 /* exact accumulator (§10.2): sums are exact, one rounding at the end */
 #define ACC_NBINS 12                 /* 768 bits, covers 2^[-320, 448) */

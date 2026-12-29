@@ -46,6 +46,12 @@ bits 30..29 : c   class
 | `10` | **INF** | signed infinity |
 | `11` | **NaN** | not-a-number |
 
+> **Superseded by v1.4 for the hybrid (`A21H`).** This table is the plain A21 map. The hybrid
+> spends class `10` on the *uniform* ring grid for every payload except zero, which it uses for
+> ±INF — so in `A21H` class `10` has two meanings. v1.4 removes that overload by moving ±INF to
+> BODY `E = 0xFF` (`0x3FE00000`); see `docs/SPECIFICATION_v1.4.md`. The plain-A21 table above
+> stays normative for `a21`/`a21_fix` and for the v1.3 results in `results/ce32_v1/`.
+
 The class order `RING < BODY < INF < NaN` is chosen so that numeric order is bit order for
 positive codes (§8). This swaps the preliminary labels of the handoff document
 (`00 BODY / 01 RING`); the swap is required by §8 and is the only deviation from the

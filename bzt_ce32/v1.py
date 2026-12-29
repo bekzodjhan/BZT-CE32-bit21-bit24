@@ -19,6 +19,7 @@ from .a21 import (A21, A21_FIX, A21_N9, A21_FIX_N9, A21H, A21H_N9, HybridFormat,
 from .fixedpoint import Q16_16
 from .p24 import P24_FORMAT
 from .posit import POSIT32
+from .v14 import A21H14, A21H14_N9, sort_key as v14_sort_key
 from . import vector
 
 
@@ -99,6 +100,8 @@ def _make():
         "a21": AdaptiveAdapter(A21),                         # N=7, hull ring only
         "a21_fix": AdaptiveAdapter(A21_FIX),                 # N=7, uniform ring only
         "a21h_n9": AdaptiveAdapter(A21H_N9),                 # alternative, N=9
+        "a21h14": AdaptiveAdapter(A21H14),                   # v1.4: class 10 is the grid
+        "a21h14_n9": AdaptiveAdapter(A21H14_N9),             # v1.4 alternative, N=9
         "a21_n9": AdaptiveAdapter(A21_N9),                   # N=9, hull ring only
         "a21_fix_n9": AdaptiveAdapter(A21_FIX_N9),           # N=9, uniform ring only
         "p24_oracle": OracleAdapter(),
@@ -116,6 +119,9 @@ PRIMARY = "a21h"
 ALTERNATIVE = "a21h_n9"
 #: binary32 oracle
 ORACLE = "p24_oracle"
+#: v1.4 format (one meaning per code); see docs/SPECIFICATION_v1.4.md
+V14 = "a21h14"
+V14_ALT = "a21h14_n9"
 
-__all__ = ["FORMATS", "PRIMARY", "ALTERNATIVE", "ORACLE", "AdaptiveAdapter",
-           "OracleAdapter", "Fraction"]
+__all__ = ["FORMATS", "PRIMARY", "ALTERNATIVE", "ORACLE", "V14", "V14_ALT",
+           "AdaptiveAdapter", "OracleAdapter", "v14_sort_key", "Fraction"]

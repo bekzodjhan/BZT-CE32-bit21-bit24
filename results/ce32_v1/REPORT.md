@@ -1,3 +1,8 @@
+> **Historical record — read [`NOTICE.md`](NOTICE.md) first.** The posit32 rows in this
+> directory were produced with an encoder that saturated underflow to `maxpos` (F-A10) and a
+> measurement pass that counted posit's `+0` as overflow (F-A11). The authoritative numbers are
+> in `results/v1.4/`. Everything else here (A21, A21H, P24, Q16.16) is unaffected.
+
 # BZT-CE32 v1 — measurement report
 
 Version 1.3.0 · 2026-12-28 · branch `bzt-ce32-research`

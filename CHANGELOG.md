@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.4.0 (unreleased)
+
+The v1.4 design pass: one meaning per code, an exact ordering key, and the C/Python parity
+that proved the first two. No accuracy, range or storage claim changes — the value set is
+bit-for-bit the v1.3 value set (2,965,110,783 distinct finite values, verified exhaustively).
+
+### Changed (normative)
+* **Class `10` is the uniform ring for every payload.** ±INF moved to BODY `E = 0xFF`
+  (`0x3FE00000` / `0xBFE00000`), the code BODY already reserved for it. `decode` is total and
+  every class is a pure statement about the bit pattern (fixes F-A1).
+* Canonical zero is BODY `0x20000000` / `0xA0000000`; the ring zero codes (`0x00000000`,
+  `0x40000000`, ±) stay legal but are never emitted.
+* Tie-break inside a grid is now nearest → even payload LSB (was "lowest code", which biased
+  exact midpoints by half an ulp). Across classes: nearest → hull < BODY < uniform.
+* `docs/SPECIFICATION_v1.4.md` is the normative document; `SPECIFICATION.md` carries a
+  "superseded for A21H" note on the class table.
+
+### Added
+* `bzt_ce32/v14.py` — `A21H14`, `A21H14_N9`, `sort_key` (exact value order over all 2^32 codes,
+  no binary64), `order_key` (within-class only).
+* `csrc/bzt_fast.c` — `bf_encode_v14`, `bf_decode_v14`, `bf_cmp_v14`; `BZT_RING_UNIFORM` in
+  `csrc/bzt.h` (F-A6); `csrc/selftest_v14.c`, `csrc/gen_vectors_v14.py`, `csrc/bench_v14.c`.
+* `tests/test_v14_format.py`, `tests/test_v14_sortkey.py`, `tests/test_v14_parity.py` — the last
+  one replays 263,886 encode + 4,030 decode vectors and 20,000 comparator pairs against Python.
+* `benchmarks/v14_accuracy.py`, `v14_special.py`, `v14_ordering.py`, `v14_speed.py`, `v14_ml.py`
+  → `results/v1.4/` (accuracy, binade, gap, special, special values, oracle check, ordering,
+  speed, ML, exhaustive).
+* `docs/FORMAT_COMPARISON.md` — every measured comparison (binary32, binary64, posit32 es=2,
+  Q16.16), including where A21 loses.
+* `docs/AUDIT_v1.3.1.md` §9 — resolution status of F-A1…F-A12.
+
+### Fixed
+* **F-A10 (new)** `bzt_ce32/posit.py` encoded every underflow as `maxpos` (`1e-45` → `1.33e36`)
+  and negative underflow as NaR. Now rounds to the nearest of `{0, minpos, …}` with ties to the
+  even code; regression test added. All posit numbers in `results/v1.4/` are post-fix.
+* **F-A11 (new)** the accuracy/special scripts read any `float` result as ±INF, so posit's `+0`
+  was counted as overflow. Fixed in the v1.4 scripts; the v1.3 CSVs keep the artefact.
+* **F-A12 (new)** `v14_mag_shift` dropped the top bits of a 128-bit shift (14 wrong comparator
+  answers per 20,000) and the negative bucket was not inverted (2,769 per 20,000). Found by the
+  parity test, fixed, re-verified.
+* **F-A5** `results/exhaustive.csv` → `results/exhaustive_legacy_4fmt_stride61.csv` so the stale
+  stride-61 sweep cannot be cited by accident.
+* `csrc/exhaustive.c` gained a `value_lost` counter: duplicates must decode to the value of their
+  canonical code. Both v1.4 formats: 0 over all 2^32 codes.
+
+### Measured (v1.4, this machine — `results/v1.4/`)
+* Accuracy: `2^-23` absolute in `[1,128)` (32× better than binary32); relative error 4× worse
+  below 1 and above 128, parity on `[2,8)`, 4×/16× better on `[8,32)`/`[32,128)`.
+* Near integers: 275,000× better than binary32 at `d = 1e-9`, 16× at `d = 0.1`.
+* Speed (native C): encode 48.4×, decode 9.0×, add 73.2×, mul 72.3× binary32 — unchanged from
+  v1.3, because only two codes changed meaning.
+* Ordering: `sort_key` 0 violations over 100,000 codes, including 17,498 adjacent pairs binary64
+  cannot separate; `order_key` still has 2 (plain) / 4 (hybrid) cross-class inversions.
+* Exhaustive 2^32 × 2 formats, stride 1: counters sum to exactly 2^32, 0 value-losing duplicates.
+* Tests: 364.
+
 ## 1.3.1 — 2026-12-29
 
 ### Added

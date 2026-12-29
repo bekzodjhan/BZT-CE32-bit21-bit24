@@ -32,7 +32,12 @@ def _m_e(x: float) -> tuple[int, int]:
 
 
 def code_m_e(code: int) -> tuple[int, int]:
-    """binary32 code -> (m, e) with the value m * 2^e, exactly."""
+    """binary32 code -> (m, e) with the value m * 2^e, exactly.
+
+    BUG F-A16 (see AUDIT.md): this reads IEEE binary32 fields (sign 31, exponent 30..23).
+    An A21H / v1.4 code carries a 2-bit class field at 30..29, so passing one here returns a
+    plausible but wrong (m, e) without raising. Use `V14Format.dyadic()` for v1.4 codes.
+    """
     code &= 0xFFFFFFFF
     sign = -1 if code & p24.SIGN else 1
     efield = (code >> 23) & 0xFF
@@ -127,6 +132,8 @@ def dot_exact(a, b) -> Fraction:
 
 
 def dot_exact_codes(ca, cb) -> Fraction:
+    """Exact dot product of two code sequences. Codes are IEEE binary32 only — BUG F-A16:
+    v1.4 codes are silently misread; see AUDIT.md."""
     acc = ExactAccum()
     for x, y in zip(ca, cb):
         acc.add_code_product(int(x), int(y))
