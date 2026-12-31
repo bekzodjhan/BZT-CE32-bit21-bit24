@@ -104,6 +104,18 @@ class P24:
     bits = 32
     n_codes = 1 << 32
 
+    def dyadic(self, code: int):
+        """(sign, p, k) with value = sign * p / 2**k, exactly. Specials return None."""
+        code &= 0xFFFFFFFF
+        if is_nan(code) or is_inf(code):
+            return None
+        sign = -1 if code & SIGN else 1
+        efield = (code >> MMA) & 0xFF
+        frac = code & FRAC_MASK
+        if efield == 0:                                     # subnormal
+            return (sign, frac, 149)
+        return (sign, (1 << 23) | frac, 150 - efield)
+
     def encode_frac(self, x, negative_zero: bool = False) -> int:
         return encode_frac(x, negative_zero)
 

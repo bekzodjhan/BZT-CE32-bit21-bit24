@@ -31,26 +31,30 @@ def _m_e(x: float) -> tuple[int, int]:
     return int(m * (1 << 53)), e - 53
 
 
-def code_m_e(code: int) -> tuple[int, int]:
-    """binary32 code -> (m, e) with the value m * 2^e, exactly.
+def code_m_e(code: int, fmt) -> tuple[int, int]:
+    """code -> (m, e) with the value m * 2^e, exactly, decoded with `fmt`.
 
-    BUG F-A16 (see AUDIT.md): this reads IEEE binary32 fields (sign 31, exponent 30..23).
-    An A21H / v1.4 code carries a 2-bit class field at 30..29, so passing one here returns a
-    plausible but wrong (m, e) without raising. Use `V14Format.dyadic()` for v1.4 codes.
+    `fmt` is mandatory. A bare 32-bit integer carries no layout: reading one as IEEE binary32
+    when it is an A21H code returns a plausible but wrong value (finding F-A16, 1.9e-19 instead
+    of 2.25, no exception). Both `p24.P24` and `V14Format` expose `dyadic()`, which is what this
+    function uses, so the caller always states the meaning of the bits.
     """
-    code &= 0xFFFFFFFF
-    sign = -1 if code & p24.SIGN else 1
-    efield = (code >> 23) & 0xFF
-    frac = code & 0x7FFFFF
-    if efield == 0:
-        return sign * frac, -149
-    return sign * ((1 << 23) | frac), efield - 150
+    d = fmt.dyadic(code)
+    if d is None:
+        raise ValueError(f"{fmt.name} code {code:#010x} is a special (NaN/inf), not a dyadic")
+    sign, p_, k = d
+    return sign * p_, -k
 
 
 class ExactAccum:
-    """Exact binned accumulator (a single wide integer is the exact bin array)."""
+    """Exact binned accumulator (a single wide integer is the exact bin array).
 
-    def __init__(self):
+    `fmt` is required for the code-based entry points (`add_code`, `add_code_product`): a code
+    without its layout is ambiguous (F-A16). Float entry points do not need it.
+    """
+
+    def __init__(self, fmt=None):
+        self.fmt = fmt
         self.acc = 0
         self.n = 0
         self.nan = False
@@ -66,10 +70,23 @@ class ExactAccum:
         self.n += 1
 
     def add_code_product(self, ca: int, cb: int) -> None:
-        ma, ea = code_m_e(ca)
-        mb, eb = code_m_e(cb)
+        fmt = self._fmt()
+        ma, ea = code_m_e(ca, fmt)
+        mb, eb = code_m_e(cb, fmt)
         self.acc += (ma * mb) << (ea + eb + ACC_SCALE)
         self.n += 1
+
+    def add_code(self, code: int) -> None:
+        m, e = code_m_e(code, self._fmt())
+        self.acc += m << (e + ACC_SCALE)
+        self.n += 1
+
+    def _fmt(self):
+        if self.fmt is None:
+            raise TypeError(
+                "ExactAccum needs a format for code input: pass ExactAccum(fmt=p24.P24_FORMAT) "
+                "or ExactAccum(fmt=A21H14). A bare code has no layout (F-A16).")
+        return self.fmt
 
     def add(self, x: float) -> None:
         if not math.isfinite(x):
@@ -131,10 +148,9 @@ def dot_exact(a, b) -> Fraction:
     return acc.exact
 
 
-def dot_exact_codes(ca, cb) -> Fraction:
-    """Exact dot product of two code sequences. Codes are IEEE binary32 only — BUG F-A16:
-    v1.4 codes are silently misread; see AUDIT.md."""
-    acc = ExactAccum()
+def dot_exact_codes(ca, cb, fmt) -> Fraction:
+    """Exact Σ a_i b_i of two code sequences, both decoded with `fmt` (mandatory, F-A16)."""
+    acc = ExactAccum(fmt)
     for x, y in zip(ca, cb):
         acc.add_code_product(int(x), int(y))
     return acc.exact

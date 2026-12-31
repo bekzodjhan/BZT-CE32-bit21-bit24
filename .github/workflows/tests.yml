@@ -31,6 +31,18 @@ jobs:
       - run: make -C csrc
       - name: encoder vectors vs Python
         run: python3 csrc/gen_vectors.py | csrc/build/selftest
+      - name: v1.4 hybrid vectors (A21H14 / A21H14_N9) vs Python
+        # F-A15: selftest_v14 was built but never run, so the parity claim had no gate.
+        run: |
+          n=$(python3 csrc/gen_vectors_v14.py | tee /dev/stderr | wc -l)
+          echo "v1.4 vectors: $n"
+          python3 csrc/gen_vectors_v14.py | csrc/build/selftest_v14
+      - name: pytest with the native parity requirement switched on
+        env:
+          BZT_REQUIRE_NATIVE: "1"
+        run: |
+          python3 -m pip install pytest numpy
+          python3 -m pytest tests -q
       - name: fast path vs reference
         run: python3 csrc/gen_vectors.py | csrc/build/selftest_fast
       - name: v1 hybrid vectors (N=7 and N=9)

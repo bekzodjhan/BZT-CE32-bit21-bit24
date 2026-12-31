@@ -11,9 +11,10 @@ Both binaries are built by `make -C csrc`; the tests skip (not fail) when the bu
 that a Python-only checkout still runs.
 """
 import pathlib
+import os
 import random
-import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -26,15 +27,23 @@ GEN = CSRC / "gen_vectors_v14.py"
 
 
 def _need():
+    """Require the v1.4 selftest binary.
+
+    `BZT_REQUIRE_NATIVE=1` turns the skip into a failure; CI's C job builds the binary and sets
+    it, so the C<->Python parity claim is gated by a job that actually runs it (F-A15).
+    """
     if not SELFTEST.exists():
+        if os.environ.get("BZT_REQUIRE_NATIVE"):
+            pytest.fail("csrc/build/selftest_v14 missing while BZT_REQUIRE_NATIVE=1: "
+                        "run `make -C csrc` first")
         pytest.skip("csrc/build/selftest_v14 is not built (run `make -C csrc`)")
-    if not shutil.which("python3"):
-        pytest.skip("python3 not on PATH")
 
 
 def test_c_encoder_and_decoder_match_python():
     _need()
-    gen = subprocess.run(["python3", str(GEN)], capture_output=True, text=True, check=True)
+    # sys.executable, not PATH's python3: the generator imports numpy, and a system interpreter
+    # without it used to fail this test for a reason that had nothing to do with the codec.
+    gen = subprocess.run([sys.executable, str(GEN)], capture_output=True, text=True, check=True)
     assert len(gen.stdout.splitlines()) > 200000
     run = subprocess.run([str(SELFTEST)], input=gen.stdout, capture_output=True, text=True)
     assert "mismatches=0" in run.stdout, run.stdout + run.stderr
