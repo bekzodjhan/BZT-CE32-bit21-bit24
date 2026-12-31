@@ -1,0 +1,4 @@
+# The environment the baselines in AUDIT.md were produced with.
+# `python3 -m venv .venv && .venv/bin/pip install -r requirements-test.txt`
+pytest==9.2.0
+numpy==2.6.0

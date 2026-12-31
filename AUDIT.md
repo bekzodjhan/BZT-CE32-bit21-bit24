@@ -25,9 +25,10 @@ in `results/` or to a test in `tests/`.
    terms outside `[8,128)`**.
 3. It is **9–73× slower** than hardware float32, has no SIMD path for the shipped format, and is
    **not usable for neural-network tensors** (7–27× worse than binary32 on matmul/MLP).
-4. **One known bug returns a wrong answer silently** (`F-A16`, exact accumulation reads binary32
-   fields). It is marked in the code, documented here, and pinned by two `xfail` tests — not
-   hidden.
+4. **One bug returned a wrong answer silently** (`F-A16`, exact accumulation read binary32
+   fields). It is **fixed**: the accumulator now takes the format (`ExactAccum(fmt=…)`,
+   `dot_exact_codes(…, fmt)`), a bare code raises `TypeError`, and
+   `dot([0x2FF00000],[0x2FF00000]) == 9/4`. Regression: `tests/test_v14_exactdot.py`.
 5. The measurements support **one** product: a **price / ledger / decimal-adjacent format**.
    They do not support a general float32 replacement.
 
@@ -49,7 +50,7 @@ in `results/` or to a test in `tests/`.
 | near-integer accuracy | 275,000× better than binary32 at `d = 1e-9`; 676,000× better median | `accuracy_by_gap.csv` |
 | range | `5.6e-45 … 3.4e38`, with ±0, ±INF, NaN | `special_values.csv` |
 | class usage | uniform in-zone: 80 % uniform ring / 19 % hull / 1 % BODY; near-integer: 99.8 % hull | §4.3 |
-| test suite | 367 passed, 2 xfailed (both = F-A16) | `pytest tests -q` |
+| test suite | 373 passed (2026-12-31; `requirements-test.txt`, `BZT_REQUIRE_NATIVE=1`) | `pytest tests -q` |
 
 ---
 
@@ -73,8 +74,8 @@ in `results/` or to a test in `tests/`.
 | **F-A12** | 🟠 high | ✅ fixed | C comparator: 128-bit shift dropped top bits (14/20,000), negative bucket not inverted (2,769/20,000) |
 | **F-A13** | 🟠 high | ❌ open | `benchmarks/exhaustive.py` **crashes** on the primary format (`noncanonical == 0` is false for hybrids) |
 | **F-A14** | 🟡 medium | ❌ open | `import bzt_ce32` hard-requires numpy |
-| **F-A15** | 🟠 high | ❌ open | `make check` and CI never run `selftest_v14`; the parity test **skips** in CI |
-| **F-A16** | 🔴 critical | 🔒 pinned | exact accumulation decodes **binary32** fields → wrong answer for A21H codes, no error |
+| **F-A15** | 🟠 high | ✅ fixed | `make check` and CI never ran `selftest_v14`; the parity test was assumed to skip in CI (measured 2026-12-31: it failed instead, on the PATH-resolved python3) |
+| **F-A16** | 🔴 critical | ✅ fixed | exact accumulation decoded **binary32** fields → wrong answer for A21H codes, no error. The format is now mandatory |
 | **F-A17** | 🟡 medium | ❌ open | `codecs.CANDIDATES` lacks `a21h14`, `a21h14_n9`, `a21h_n9` |
 | **F-A18** | ⚪ low | ❌ open | `docs/findings.md` still says the upstream posit encoder drops the sign (fixed upstream) |
 | **F-A19** | 🟡 medium | ✅ fixed | v1.3 CSVs still carry the posit artefact (`max_rel = 1.94e+84`) — now warned about |
@@ -127,10 +128,17 @@ A21H14.decode_frac(0x004B0001)
 (`csrc/bench2.c:186` measures `acc46` on A21-fix codes), and it is false for hull codes with
 `g ≥ 6`, which are not multiples of `2^-23` (§4.4).
 
-**Status** 🔒 pinned by two strict `xfail` tests in `tests/test_v14_exactdot.py`; the same file
-tests the parts that already work (binary32 dot, `V14Format.dyadic` exactness, specials).
+**Status** ✅ **fixed (2026-12-31).** `code_m_e(code, fmt)` decodes through `fmt.dyadic()`;
+`ExactAccum(fmt)` and `dot_exact_codes(ca, cb, fmt)` require the format; a code entry without one
+raises `TypeError` naming F-A16; a NaN/inf code raises `ValueError` instead of returning a number.
+`p24.P24_FORMAT.dyadic()` was added so binary32 codes go through the same single path.
 
-**Fix** see prompt A.1.
+```python
+dot_exact_codes([0x2FF00000], [0x2FF00000], A21H14)   # 9/4 = 2.25, was 1.906e-19
+```
+
+**Pinned by** `tests/test_v14_exactdot.py` — the audit reproducer, the loud-failure paths, a
+400-term accumulator check per format against `Fraction`, and a 200-term dot check.
 
 #### 🟠 F-A13 — the exhaustive driver cannot run the primary format (open)
 
@@ -154,13 +162,20 @@ format is never swept in CI.
 **Where** `csrc/Makefile` `check` target (ends at `selftest_v1`), `.github/workflows/tests.yml`,
 `tests/test_v14_parity.py::_need` (calls `pytest.skip`).
 
-**Cause** the CI `python` job never builds `csrc`, so the parity tests skip; the CI `c` job never
-runs `selftest_v14`.
+**Cause** the CI `python` job never built `csrc`, so the parity tests skipped; the CI `c` job
+built `selftest_v14` through `make -C csrc` but **never ran it**.
 
-**Impact** a regression in `bf_encode_v14` / `bf_cmp_v14` would ship green. (The two bugs F-A12
-were found locally, by accident.)
+**Measured 2026-12-31 (clean venv)** — the parity test did **not** skip, it **failed**:
+`tests/test_v14_parity.py` invoked `python3` from `PATH` instead of `sys.executable`, and the
+system interpreter had no numpy. On the author machine the two interpreters coincide, which is why
+this repository recorded "367 passed". The skip path was therefore never the whole story.
 
-**Fix** see prompt A.2.
+**Status** ✅ **fixed (2026-12-31).** `sys.executable`; `BZT_REQUIRE_NATIVE=1` turns a missing
+binary into a failure; the CI `c` job runs `gen_vectors_v14.py | selftest_v14` (the log prints the
+vector count) and then `pytest tests -q` with `BZT_REQUIRE_NATIVE=1`. Measured: 373 passed.
+
+**Pinned by** `tests/test_v14_parity.py` (4 tests: encoder/decoder vectors, 20,000 comparator
+pairs, specials) and the CI step above.
 
 #### 🟡 F-A14 — numpy is a hard dependency of the core (open)
 

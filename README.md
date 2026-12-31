@@ -24,9 +24,11 @@ predate two baseline fixes).
 known defect marked with severity and status, what is measured and strong, the roadmap, and
 paste-ready task prompts.
 
-**Known issues, in the open:** `dot_exact_codes` returns a wrong answer for A21H codes without
-raising (F-A16, pinned by two `xfail` tests), the exhaustive driver crashes on the primary format
-(F-A13), and CI never runs the C/Python parity test (F-A15). Status, evidence and the fix plan:
+**Known issues, in the open:** the exhaustive driver crashes on the primary format (F-A13) and
+`import bzt_ce32` hard-requires numpy (F-A14). Two defects were **fixed on 2026-12-31**: exact
+accumulation read A21H codes as binary32 (F-A16, `dot([0x2FF00000],[0x2FF00000])` returned
+1.9e-19 instead of 9/4) and CI never ran the C/Python parity binary (F-A15). Status, evidence and
+the remaining fix plan:
 [`docs/STATUS.md`](docs/STATUS.md), [`docs/AUDIT_v1.4.md`](docs/AUDIT_v1.4.md),
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -37,7 +39,7 @@ speed, memory, ordering, ML — is `results/ce32_v1/REPORT.md`; its numbers are 
 `benchmarks/v1_*.py` and `csrc/exhaustive.c`.
 
 ```
-python3 -m pytest tests -q        # 367 passed, 2 xfailed (F-A16)
+python3 -m pytest tests -q        # 373 passed (needs the C build; see requirements-test.txt)
 make -C csrc check                # bit-exactness vs Python + all 2^32 codes decoded
 python3 benchmarks/v1_accuracy.py # -> results/ce32_v1/accuracy.csv
 python3 benchmarks/v1_report.py   # -> results/ce32_v1/tables.md (all report tables)
@@ -193,11 +195,15 @@ plus median of 7 repetitions (`results/speed_fair.csv`, protocol in
 | BZT-A21H | 42.2 | 8.60 | **not measured** — see note | — |
 | exact Kulisch accumulator on float32 | — | — | 28.1 | **0** |
 
-> **A21H exact accumulation is not measured.** `acc46` is exact on the `2^-23` grid, which covers
-> the uniform ring, BODY and hull codes with `g <= 5`; the fine hull codes that carry the
-> near-integer advantage are not on that grid (`(v-n)*2^23` is not an integer for `g >= 6`), and
-> `dot_exact_codes` currently misreads A21H codes as binary32 — finding **F-A16** in
-> `docs/AUDIT_v1.4.md`, pinned by two `xfail` tests. The 3.57 ns figure belongs to A21-fix.
+> **A21H exact accumulation is not measured in C.** `acc46` is exact on the `2^-23` grid, which
+> covers the uniform ring, BODY and hull codes with `g <= 5`; the fine hull codes that carry the
+> near-integer advantage are not on that grid (`(v-n)*2^23` is not an integer for `g >= 6`). The
+> 3.57 ns figure belongs to A21-fix.
+>
+> The **Python** path is exact for every code (F-A16, fixed 2026-12-31): `ExactAccum(fmt)` /
+> `dot_exact_codes(ca, cb, fmt)` decode through `fmt.dyadic()`, so hull and ring codes are exact and
+> a bare code raises `TypeError` instead of being read as binary32. A wide-enough C accumulator for
+> the hull grid is still open work.
 
 Vectorised (`csrc/bench3_avx2.c`, `results/avx2.csv`, 8-wide, all values verified bit-exact
 against the scalar path): on in-zone market data, where every code in a block is a ring code,
