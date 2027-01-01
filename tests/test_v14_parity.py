@@ -18,7 +18,7 @@ import sys
 
 import pytest
 
-from bzt_ce32.v14 import A21H14, sort_key
+from bzt_ce32.v14 import A21H14, A21H14_N9, sort_key
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CSRC = ROOT / "csrc"
@@ -78,6 +78,28 @@ def test_c_comparator_agrees_on_specials():
     run = subprocess.run([str(SELFTEST), "--cmp"], input="\n".join(lines) + "\n",
                          capture_output=True, text=True)
     assert "mismatches=0" in run.stdout, (run.stdout, run.stderr[:2000])
+
+
+@pytest.mark.parametrize("flag,fmt", [("--cmp", A21H14), ("--cmp-n9", A21H14_N9)])
+def test_c_comparator_matches_python_sort_key_for_both_formats(flag, fmt):
+    """F-A23b: the C comparator carried `K_SCALE = 148`, which is bias+M for A21H14 only.
+
+    A21H14_N9 needs 530. Every n9 magnitude came out 2^382 too small, and five 64-bit limbs
+    (320 bits) could not have held it anyway. The old test only ever ran `--cmp`, i.e. only
+    the one format whose scale matched the constant, which is why the defect survived.
+    """
+    _need()
+    rng = random.Random(20261230)
+    lines = []
+    for _ in range(20000):
+        a, b = rng.getrandbits(32), rng.getrandbits(32)
+        ka, kb = sort_key(a, fmt), sort_key(b, fmt)
+        want = 0 if ka == kb else (-1 if ka < kb else 1)
+        lines.append(f"P {a:08x} {b:08x} {want}")
+    run = subprocess.run([str(SELFTEST), flag], input="\n".join(lines) + "\n",
+                         capture_output=True, text=True)
+    assert "mismatches=0" in run.stdout, (flag, run.stdout, run.stderr[:2000])
+    assert run.returncode == 0, run.stderr
 
 
 def test_python_encoder_is_deterministic():

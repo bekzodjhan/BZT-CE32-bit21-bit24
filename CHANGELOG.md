@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — F-A23b the C comparator could not hold a21h14_n9
+
+### Fixed
+* **`bf_cmp_v14` was correct for exactly one format.** `V14_K_SCALE` was the literal `148`,
+  which is `bias + M` for `a21h`; `a21h14_n9` needs `530`. The magnitude limbs were also sized
+  for the wrong bound: the comment claimed `p * 2^(148-k) < 2^275` and five limbs (320 bits)
+  would do, but the real bound is `2^(M + emax)` — **1042 bits** for n9 — so the limb count was
+  wrong by 3× too.
+* The BODY branch then did `p <<= -kk`, and for `a21h14_n9` `kk` reaches `-492` at `ef = 1022`.
+  Shifting a 128-bit temporary by 492 bits is undefined behaviour, and the value it was
+  supposed to represent needs 1042 bits regardless.
+
+Now: `v14_k_scale(f) = bias + M` is read from the format, `V14_LIMBS` is 18 (1152 bits) with a
+`_Static_assert` on `19 + 1023 + 64`, and the shift lives in the limb placement instead of in
+the value.
+
+### Added
+* `selftest_v14 --cmp-n9` and a new format struct `BZT_A21H_N9`, so the comparator is exercised
+  on the format the constant got wrong. `tests/test_v14_parity.py` is now parametrised over
+  both: 20000 random pairs each, `mismatches=0`.
+
+The old test only ever ran `--cmp` — the one format whose scale matched the constant. That is
+why the defect survived: the test was correct, and it was testing the wrong thing.
+
 ## Unreleased — F-A31/F-A33 the framing, and a spec that misdescribed its own code
 
 ### Changed (framing, from F-A31)

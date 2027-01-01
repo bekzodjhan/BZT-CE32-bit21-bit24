@@ -38,14 +38,15 @@ static int same_double(double a, double b)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && !strcmp(argv[1], "--cmp")) {
+    if (argc > 1 && (!strcmp(argv[1], "--cmp") || !strcmp(argv[1], "--cmp-n9"))) {
+        const afmt *cf = strcmp(argv[1], "--cmp-n9") ? &BZT_A21H : &BZT_A21H_N9;
         char kind;
         unsigned a, b;
         int want, n = 0, bad = 0;
         while (scanf(" %c %x %x %d", &kind, &a, &b, &want) == 4) {
             if (kind != 'P') { fprintf(stderr, "bad record %c\n", kind); return 2; }
-            int got = bf_cmp_v14(&BZT_A21H, a, b);
-            int g2 = bf_cmp_v14(&BZT_A21H, b, a);
+            int got = bf_cmp_v14(cf, a, b);
+            int g2 = bf_cmp_v14(cf, b, a);
             n++;
             if (got != want || g2 != -want) {
                 if (bad < 10)

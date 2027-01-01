@@ -21,6 +21,10 @@
  * hybrid v1.4 (bf_encode_v14 / bf_decode_v14): 10 is the uniform ring for every payload and
  * +-inf lives in BODY's reserved exponent (0x3FE00000). */
 extern const afmt BZT_A21H;
+/* v1.4's wider variant: E=10, M=19, bias 511, so k_scale is 530, not 148. It exists here only
+ * so `selftest_v14 --cmp-n9` can exercise bf_cmp_v14 on the format whose scale the old
+ * constant got wrong (F-A23b). */
+extern const afmt BZT_A21H_N9;
 
 /* +INF code for THIS split: BODY with the exponent field all ones and a zero mantissa.
  * `BF_V14_CANON_INF` is the E=8/M=21 value; for E=10/M=19 it decodes to a finite number and

@@ -6,6 +6,7 @@
 /* The hybrid format is A21's geometry with both ring grids available; the encoder picks the
  * more accurate one, so the error is min(2^-23, d * 2^-17) inside [1,128). */
 const afmt BZT_A21H = {"a21h", 8, 21, 7, 22, 0, 5, 127, 255};
+const afmt BZT_A21H_N9 = {"a21h14_n9", 10, 19, 9, 20, 0, 5, 511, 1023};
 
 static inline uint64_t round_shift(uint64_t v, int s)
 {
@@ -297,11 +298,24 @@ double bf_decode_v14(const afmt *f, uint32_t code)
 }
 
 /* ---------------------------------------------------------------- v1.4 exact order */
-/* Every finite value is sign * p * 2^-k with p < 2^128 and k <= 147, so the exact magnitude
- * p * 2^(148-k) is an integer below 2^275 and fits in five 64-bit limbs. */
+/* Every finite value is sign * p * 2^-k with p < 2^128 and k <= bias + M - 1, so the exact
+ * magnitude p * 2^(K - k) with K = bias + M is an integer below 2^(128 + K).
+ *
+ * K is a property of the format, not a constant: it is 148 for a21h (bias 127, M 21) and 530
+ * for a21h14_n9 (bias 511, M 19). Using the literal 148 for both meant every a21h14_n9
+ * magnitude came out 2^382 too small, and five limbs (320 bits) could not have held it anyway
+ * -- 658 bits are needed (audit F-A23b). The comparator is only reached by `selftest_v14
+ * --cmp`, so no shipping path was affected. */
 
-#define V14_K_SCALE 148
-#define V14_LIMBS 5
+/* The bound is M + emax bits, not 128 + K: the shift is K - kk, and kk can be negative
+ * (kk = bias + M - ef with ef up to emax), so the widest magnitude is 2^(M + emax) --
+ * 2^276 for a21h and 2^1042 for a21h14_n9. Plus two limbs for the shift carry. */
+#define V14_LIMBS 18                 /* 1152 bits >= 19 + 1023 + 64 */
+
+_Static_assert(V14_LIMBS * 64 >= 19 + 1023 + 64,
+               "V14_LIMBS is too small for the widest supported format");
+
+static inline int v14_k_scale(const afmt *f) { return f->bias + f->M; }
 
 typedef struct { int bucket; uint64_t mag[V14_LIMBS]; } v14_key;
 
@@ -336,15 +350,17 @@ static int v14_key_of(const afmt *f, uint32_t code, v14_key *k)
         if (ef == (unsigned)f->emax) { k->bucket = neg ? 0 : 5; return 2; }
         if (ef == 0) {
             if (m == 0) { k->bucket = neg ? 2 : 3; return 0; }
-            v14_mag_shift((unsigned __int128)m, V14_K_SCALE - (f->bias + f->M - 1), k->mag);
+            v14_mag_shift((unsigned __int128)m, v14_k_scale(f) - (f->bias + f->M - 1), k->mag);
             k->bucket = neg ? 1 : 4;
             return 0;
         }
         {
             unsigned __int128 p = ((unsigned __int128)1 << f->M) | m;
             int kk = f->bias + f->M - (int)ef;
-            if (kk < 0) { p <<= -kk; kk = 0; }
-            v14_mag_shift(p, V14_K_SCALE - kk, k->mag);
+            /* kk < 0 for large ef (ef > bias + M): a21h14_n9 reaches kk = -492 at ef = 1022.
+             * Shifting `p` itself overflowed the 128-bit temporary, so the shift belongs to
+             * the limb placement, not to the value (F-A23b). */
+            v14_mag_shift(p, v14_k_scale(f) - kk, k->mag);
         }
         k->bucket = neg ? 1 : 4;
         return 0;
@@ -372,7 +388,7 @@ static int v14_key_of(const afmt *f, uint32_t code, v14_key *k)
         if (p == 0) { k->bucket = neg ? 2 : 3; return 0; }
         {
             unsigned __int128 val = ((unsigned __int128)n << kk) + p;   /* n + u = val / 2^kk */
-            v14_mag_shift(val, V14_K_SCALE - kk, k->mag);
+            v14_mag_shift(val, v14_k_scale(f) - kk, k->mag);
         }
     }
     k->bucket = neg ? 1 : 4;

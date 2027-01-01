@@ -33,9 +33,9 @@ for a binary32 Kulisch accumulator, over a declared and now enforced range. The 
 survives is *same accuracy, much narrower accumulator* — not *more accurate*.
 `benchmarks/exact_accum_parity.py`, `results/exact_accum_parity.txt`.
 
-**Known issues, in the open:** `import bzt_ce32` hard-requires numpy (F-A14) and C `bf_cmp_v14`
-is limited to `K_SCALE = 148`, so `--cmp` cannot run on `a21h14_n9` (F-A23b). Fixed in this
-cycle: the exhaustive driver could not regenerate its own CSVs (F-A30, F-A29, F-A28), the exact
+**Known issues, in the open:** `import bzt_ce32` hard-requires numpy (F-A14). Fixed in this
+cycle: C `bf_cmp_v14` was limited to `K_SCALE = 148` so `--cmp` could not run on `a21h14_n9`
+(F-A23b), the exhaustive driver could not regenerate its own CSVs (F-A30, F-A29, F-A28), the exact
 accumulator wrapped silently because its overflow flag was never set (F-A32), every zero came
 back `+0` (F-A24), the hull bound was false below `d = gap_step` (F-A22), specials were built
 from v1.3 literals (F-A22b/F-A22c), `sort_key` used a fixed scale (F-A23), and exact
