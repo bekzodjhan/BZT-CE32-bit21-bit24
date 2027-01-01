@@ -206,6 +206,15 @@ def _nan(fmt, negative: bool = False) -> int:
     return nan | 0x80000000 if negative else nan
 
 
+def _zero(fmt, negative: bool) -> int:
+    """Signed zero. `Fraction` cannot carry a sign on 0, so the bit is set here.
+
+    IEEE 754 §6.3: `(-0) + (-0) = -0`, `(+0) + (-0) = +0`, `(-0) - (+0) = -0`, and for
+    mul/div the sign is `sa xor sb`. Before this every zero result was `+0` (F-A24).
+    """
+    return fmt.encode_frac(Fraction(0)) | (0x80000000 if negative else 0)
+
+
 def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
     """`op` in {add, sub, mul, div} on two codes of `fmt`, correctly rounded."""
     va, vb = fmt.decode_frac(ca), fmt.decode_frac(cb)
@@ -225,14 +234,20 @@ def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
                 return _inf(fmt, sa)
             s = sa if _is_inf(va) else sb
             return _inf(fmt, s)
-        return fmt.encode_frac(va + vb)
+        total = va + vb
+        if total == 0:
+            return _zero(fmt, sa and sb)
+        return fmt.encode_frac(total)
     if op == "mul":
         if _is_inf(va) or _is_inf(vb):
             if va == 0 or vb == 0:
                 return _nan(fmt)
             s = (sa != sb)
             return _inf(fmt, s)
-        return fmt.encode_frac(va * vb)
+        product = va * vb
+        if product == 0:
+            return _zero(fmt, sa != sb)
+        return fmt.encode_frac(product)
     if op == "div":
         if _is_inf(va) and _is_inf(vb):
             return _nan(fmt)
@@ -240,12 +255,14 @@ def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
             s = (sa != sb)
             return _inf(fmt, s)
         if _is_inf(vb):
-            return fmt.encode_frac(Fraction(0)) if not sa and not sb else fmt.encode_frac(Fraction(0))
+            return _zero(fmt, sa != sb)                  # x / inf = signed zero
         if vb == 0:
             if va == 0:
                 return _nan(fmt)
             s = (sa != sb)
             return _inf(fmt, s)
+        if va == 0:                                      # 0 / y = signed zero
+            return _zero(fmt, sa != sb)
         return fmt.encode_frac(va / vb)
     raise ValueError(f"unknown op {op!r}")
 

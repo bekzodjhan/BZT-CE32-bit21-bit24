@@ -399,6 +399,14 @@ one operation; the only error is the final rounding. The reference implementatio
 rational/integer arithmetic (`bzt_ce32/arithmetic.py`), so this is a specification, not an
 approximation.
 
+**Special values and signed zero.** The special-value codes are a function of the payload
+split, not universal constants: `+INF = (BODY<<29) | ((2^E - 1) << M)`, which is `0x3FE00000`
+for `E=8, M=21` but `0x3FF80000` for `E=10, M=19` (audit F-A22c). An implementation must take
+them from the format it is encoding. Zero results carry the IEEE 754 §6.3 sign: `sa and sb`
+for add/sub, `sa xor sb` for mul/div, so `(-0) + (-0) = -0`, `(-0) - (+0) = -0` and
+`1 / (-inf) = -0` (audit F-A24). Formats with no infinity (`Q16.16`, posit32) are outside
+this contract.
+
 ### 10.2 P24 exact accumulator (the BZT mechanism)
 Storage stays IEEE binary32; reductions are accumulated exactly:
 

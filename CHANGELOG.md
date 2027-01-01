@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — F-A24 signed zero
+
+### Fixed (normative)
+* **Zero results carry the IEEE 754 §6.3 sign.** `Fraction` cannot represent `-0`, so
+  `encode_frac(va + vb)` threw the sign away and every zero came back as `+0`:
+  `(-0) + (-0)`, `(-0) - (+0)`, `-2 * 0`, `-0 / 3` and `1 / (-inf)` were all `+0`. The
+  `x / inf` branch also had two identical arms, which is how it went unnoticed. Signs are
+  now `sa and sb` for add/sub and `sa xor sb` for mul/div; `1 - 1` stays `+0`.
+  Covered by 102 parametrised cases over A21/A22/A23/a21h14/a21h14_n9/p24.
+
 ## Unreleased — F-A22b/F-A22c format-aware special values
 
 ### Fixed (normative)

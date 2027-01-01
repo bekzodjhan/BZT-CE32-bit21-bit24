@@ -125,6 +125,31 @@ def test_canon_inf_depends_on_the_split():
         assert fmt.is_canonical(fmt.canon_inf)
 
 
+SIGNED_ZERO_CASES = [
+    # (op, x, y, sign of the zero result) -- IEEE 754 section 6.3
+    ("add", -0.0, -0.0, True), ("add", 0.0, -0.0, False), ("add", -0.0, 0.0, False),
+    ("sub", -0.0, -0.0, False), ("sub", -0.0, 0.0, True), ("sub", 0.0, -0.0, False),
+    ("sub", 1.0, 1.0, False), ("add", -1.0, 1.0, False),
+    ("mul", -2.0, 0.0, True), ("mul", 2.0, -0.0, True), ("mul", 0.0, 0.0, False),
+    ("div", -0.0, 3.0, True), ("div", 0.0, 4.0, False),
+    ("div", 1.0, float("-inf"), True), ("div", -1.0, float("inf"), True),
+    ("div", 1.0, float("inf"), False), ("div", -1.0, float("-inf"), False),
+]
+
+
+@pytest.mark.parametrize("fmt", ARITH_FORMATS)
+@pytest.mark.parametrize("op,x,y,negative", SIGNED_ZERO_CASES)
+def test_zero_results_carry_the_ieee_sign(fmt, op, x, y, negative):
+    """F-A24: every zero result used to be `+0`.
+
+    `Fraction` cannot carry a sign on zero, so `encode_frac(va + vb)` threw it away. The
+    signs now follow IEEE 754 section 6.3: `sa and sb` for add/sub, `sa xor sb` for mul/div.
+    """
+    code = correctly_rounded(fmt, op, fmt.encode_frac(x), fmt.encode_frac(y))
+    assert fmt.decode_frac(code) == 0
+    assert bool(code & 0x80000000) is negative, hex(code)
+
+
 def test_posit_nar_does_not_invent_an_infinity_code():
     """posit32 has no infinity, so a NaR operand is outside §10.1: it must say so
     rather than return `0x40000000`, which in posit is an ordinary finite value."""
