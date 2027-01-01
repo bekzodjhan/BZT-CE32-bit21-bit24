@@ -37,8 +37,10 @@ the resulting claim set.
 - *"More accurate because it can accumulate exactly."* False. Correct rounding of a reduction
   is a property of exact accumulation, not of this format; posit32 has had it as the quire
   since 2017 and is the more accurate of the two (7.02e-09 vs 1.56e-07), because its
-  significand is wider. The surviving claim is accumulator **width**: 128 bits against 584
-  for a Kulisch binary32 accumulator and 512 for a quire.
+  significand is wider. The surviving claim is accumulator **width**: 128 bits against
+  554 bits (minimum, Uguen et al. 2017) to 584 bits (with 30 capacity bits) for a Kulisch
+  binary32 accumulator, and 512 bits for a posit32 quire (`16n`, Posit Standard 2022 — **not**
+  `n²/2`, which was the draft and agrees only at n=32).
 - *The single-expression hull bound.* False below `d = gap_step`. It is piecewise.
 - *"The exact accumulator is exact."* It is exact only for `|v| < 2^40` and `|sum| < 2^127`
   units at `2^-46`. `acc46.overflow` used to be declared, read on output, and **never

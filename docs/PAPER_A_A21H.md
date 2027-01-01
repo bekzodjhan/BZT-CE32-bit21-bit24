@@ -15,7 +15,7 @@ zone and degrades in a declared, measurable way outside it, rather than on relat
 everywhere. This paper states the format, the encoder/decoder correctness results, the error
 map, the arithmetic, the exact accumulator, and a workload evaluation — and then states what
 the evidence does **not** support. The novelty claim is deliberately narrow: not superior
-accuracy, but a narrower exact accumulator (128 bits against 584 for a Kulisch binary32
+accuracy, but a narrower exact accumulator (128 bits against 554–584 for a Kulisch binary32
 accumulator) over a declared range. `MEASURED`.
 
 ---
@@ -29,8 +29,9 @@ accumulator) over a declared range. `MEASURED`.
 2. `sort_key` yields the exact total order over all 2³² codes without binary64.
 3. A21H reaches 1.56e-07 relative error on a 64-term dot product under exact accumulation,
    where sequential binary32 accumulation of the same operands gives 1.16e-06.
-4. The exact accumulator is 128 bits, against 584 for a Kulisch binary32 super-accumulator and
-   512 for a posit32 quire, over a declared validity range.
+4. The exact accumulator is 128 bits, against 554 bits (minimum) to 584 bits (with capacity
+   bits) for a Kulisch binary32 accumulator and 512 bits for a posit32 quire, over a declared
+   validity range.
 
 **Claims this paper explicitly does not make:**
 
@@ -153,31 +154,65 @@ what makes the width claim checkable.
 
 ## 6. Prior art and the narrow novelty claim
 
+### 6.1 Adaptive precision is not novel
+
+Tapered floating point was proposed by Morris in 1971 and refined by Iri and Matsui (1981) and
+Hamada (1983, 1987); it is the direct ancestor of Unum and of posits. `REPORTED`
+(Morris, *Tapered Floating Point: A New Floating-Point Representation*, IEEE Trans. Computers
+C-20(12):1578–1579, 1971, doi:10.1109/T-C.1971.223174).
+
+**A21H is not a tapered format, and the difference matters.** A tapered format varies the
+*relative* precision by binade: more fraction bits near 1, fewer at the extremes. A21H keeps
+one fixed significand and instead varies the *interpretation of the payload* by class, giving
+**absolute** precision inside a declared zone. The two ideas point in different directions and
+should not be conflated.
+
+### 6.2 Exact accumulation is not novel either
+
 | system | mechanism | width | reference |
 |---|---|---|---|
-| IEEE 754-2019 augmented arithmetic | exact sum/product, then one rounding | implementation-defined | IEEE 754-2019 §9.5 |
-| posit32 quire | exact dot product accumulator | **512 bits** | Posit Standard (2022), `16·nbits` = `nbits²/2` |
-| Kulisch super-accumulator (binary32) | complete register | **584 bits** | Kulisch; sizing `2(bias+fbits) + 2·bias + 2 + 30` |
-| A21H, this work | integer window at `2⁻⁴⁶` | **128 bits** | `csrc/bzt_fast.h` |
+| IEEE 754-2019 augmented arithmetic | exact sum/product, then one rounding | implementation-defined | IEEE 754-2019 §9.5 `REPORTED` |
+| Kulisch super-accumulator, binary32 | complete fixed-point register | **554 bits** minimum, **584 bits** with 30 capacity bits | Kulisch (1997); Uguen et al. (2017) Table 1; Universal `quire_traits` `REPORTED` |
+| posit32 quire | exact dot-product accumulator | **512 bits** = `16n` | Posit Standard (2022) §3.1 and Table 1 `REPORTED` |
+| A21H, this work | integer window at `2⁻⁴⁶` | **128 bits** | `csrc/bzt_fast.h` `MEASURED` |
 
-`MEASURED` for the 128-bit figure; `REPORTED` for the 512- and 584-bit figures (from the
-standards literature, not re-derived here).
+Two corrections to the first draft of this paper, both found by actually reading the sources:
 
-**Novelty claim, narrow and precise:**
+* It gave the quire as `nbits²/2`. That is the **draft** standard's formula. The published
+  Posit Standard (2022) §3.1 says *"There is a quire format of precision 16n"*, and Table 1
+  gives 128/256/512 bits for posit8/16/32. The two formulas agree only at `n = 32`, which is
+  why the error was invisible in the one number this project uses.
+* It gave the Kulisch width as 584 bits without qualification. 584 includes 30 capacity bits;
+  the minimum exact width for binary32 is **554 bits** (Uguen et al. 2017, Table 1). Both
+  figures are correct; quoting one without the other is not.
+
+So the ratio is **4.3×** against the 554-bit minimum and **4.6×** against the 584-bit
+implementation figure. Both are stated here rather than the more flattering one alone.
+
+### 6.3 What is left
+
+Exact accumulation: prior art, `PROVED`. Correctly rounded reductions: prior art. Adaptive
+precision: prior art (1971). Total-order keys over a float encoding: prior art in
+radix-sortable encodings.
+
+The narrow claim that survives all of the above is stated in §6.4.
+
+### 6.4 Novelty claim
 
 > A 32-bit word whose bit budget is split between a bounded-integer nucleus and a
 > gap-relative ring, giving absolute precision inside a declared zone and explicit,
-> measurable degradation outside it, together with an exact accumulator of 128 bits — **4.6×
-> narrower than a Kulisch accumulator for the same 32-bit storage** — over a validity range
-> that is declared and enforced rather than assumed.
+> measurable degradation outside it, together with an exact accumulator of 128 bits —
+> **4.3–4.6× narrower than a Kulisch accumulator** for the same 32-bit storage — over a
+> validity range that is declared and enforced rather than assumed.
 
-What is **not** novel: exact accumulation (`PROVED` prior art), correctly rounded dot products
-(prior art), adaptive precision per se (posit, tapered formats), total ordering keys (prior
-art in radix-sortable float encodings).
+**Prior-art search status.** A literature search was run for this revision and the sources in
+§6.1–6.2 were read directly. `REPORTED`. It covered tapered formats, posits and the quire,
+Kulisch accumulators, and adaptive-precision proposals. It did **not** cover patent databases,
+and it was not exhaustive — no claim of a complete search is made.
 
-**Prior-art search status: `HYPOTHESIS` only.** No systematic search of the literature or
-patent databases has been run for this draft. Per the master plan, no novelty claim may be
-published before that search. This section is a comparison table, not a novelty verdict.
+What that search establishes: **the components are all prior art, and the combination is the
+only candidate contribution.** Whether the combination is novel is a question for a patent
+search and for reviewers, not for this paper.
 
 ---
 
@@ -218,7 +253,8 @@ This section is the point of the paper as much as the results are.
 1. **The accuracy claim was wrong and is withdrawn.** See §1. `FAILED`.
 2. **The original hull bound was wrong in a corner.** See §4. `FAILED`.
 3. **The accumulator's validity range was undocumented and unenforced.** See §5. `FAILED`.
-4. **Prior-art search is incomplete.** No novelty verdict is possible yet. `HYPOTHESIS`.
+4. **Prior-art search is partial.** Literature was searched and read (§6); patent databases
+   were not. The components are prior art; the combination is unassessed. `HYPOTHESIS`.
 5. **No hardware.** No timing, no area, no power. `UNKNOWN`.
 6. **Workload coverage is thin.** One dot-product shape; no full application. `UNKNOWN` for
    generalisation.
@@ -251,13 +287,35 @@ Every number in this paper is regenerated by one of those commands. `MEASURED`.
 ## 10. Conclusion
 
 A21H is a defensible engineering design with a narrow, checkable claim: a declared-zone format
-with a 128-bit exact accumulator, 4.6× narrower than a Kulisch accumulator for the same
+with a 128-bit exact accumulator, 4.3–4.6× narrower than a Kulisch accumulator for the same
 storage, over a range that is now declared and enforced. It is not a more accurate format, it
 is not a theory, and its novelty has not yet been established against the literature.
 
 The audit that produced this paper found fifteen defects, including a false theorem, a silent
 overflow in the component whose purpose was exactness, and a specification that was 3× wrong
 about its own accumulator. Reporting them is what makes the remaining claims worth anything.
+
+---
+
+## References
+
+Read directly for this revision; the labels reflect what each source was used for.
+
+1. R. H. Morris. *Tapered Floating Point: A New Floating-Point Representation.* IEEE
+   Transactions on Computers, C-20(12):1578–1579, 1971. doi:10.1109/T-C.1971.223174.
+2. J. L. Gustafson, I. T. Yonemoto. *Beating Floating Point at its Own Game: Posit
+   Arithmetic.* Supercomputing Frontiers and Innovations, 2017.
+3. *Standard for Posit Arithmetic (2022).* posithub.org, §3.1 and Table 1 — quire precision
+   `16n`, i.e. 512 bits for posit32.
+4. U. Kulisch. *The Fifth Floating-Point Operation for Top-Performance Computers.* 1997.
+5. Y. Uguen, L. Forget, F. de Dinechin. *Design-space exploration for the Kulisch
+   accumulator.* HAL hal-01488916, 2017 — Table 1 gives 554 bits minimum for binary32.
+6. Universal Numbers Library. *Quire / Kulisch super-accumulator sizing* —
+   `cfloat<32,8>` = 584 bits including 30 capacity bits.
+7. J. T. de Sousa et al. *PT-Float: A Floating-Point Unit with Dynamically Varying Exponent
+   and Fraction Sizes.* ARITH 2024.
+8. P. Lindstrom, S. Lloyd, J. Hittinger. *Universal Coding of the Reals.* CoNGA 2018.
+9. IEEE 754-2019, §9.5 (augmented arithmetic).
 
 ---
 
@@ -274,9 +332,13 @@ uchun `decode` to'liq.
 tushuntirilmagan nonkanonik kod — 0. `sort_key` barcha kodlar ustida aniq to'liq tartib beradi,
 binary64 siz.
 
-**Tor yangilik da'vosi:** 32-bitli saqlash uchun Kulisch akkumulyatoridan **4.6 baravar tor**
-— 128 bit (584 o'rniga) — va bu torlik **e'lon qilingan hamda majburiy** amal sohasi bilan
-birga keladi.
+**Tor yangilik da'vosi:** 32-bitli saqlash uchun Kulisch akkumulyatoridan **4.3–4.6 baravar
+tor** — 128 bit (554 dan 584 gacha o'rniga) — va bu torlik **e'lon qilingan hamda majburiy**
+amal sohasi bilan birga keladi.
+
+**Prior-art holati:** adabiyot qidiruvi o'tkazildi va manbalar o'qildi (§6). Moslashuvchan
+aniqlik 1971 yildan beri ma'lum (Morris); aniq akkumulyatsiya — Kulisch (1997); quire — Posit
+Standard (2022), `16n` bit. **Patent bazalari qidirilmagan** — kombinatsiya baholanmagan.
 
 **Nima da'vo qilinmaydi:** "aniqroq format" emas. Aniq yig'indi — har qanday formatning xossasi;
 posit32 buni 2017 yildan beri quire sifatida qiladi va kengroq significand tufayli **aniqroq**

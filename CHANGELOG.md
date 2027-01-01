@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — F-A34 prior art, and two citations that were wrong
+
+### Fixed
+* **The quire formula was the draft's, not the standard's.** The paper cited `nbits²/2` as
+  "Posit Standard (2022)". The published standard §3.1 says *"There is a quire format of
+  precision 16n"*, and Table 1 gives 128/256/512 bits for posit8/16/32. The two formulas
+  agree **only at n = 32** — the single width this project compares against — so the error was
+  invisible in the one place it was used.
+* **The Kulisch width was quoted without its qualifier.** 584 bits includes 30 capacity bits;
+  the minimum exact width for binary32 is **554 bits** (Uguen et al. 2017, Table 1). Ratios
+  restated as **4.3–4.6×** with both figures, rather than the more flattering one alone.
+
+### Added
+* §6 rewritten as real prior art with nine references read directly: Morris (1971) for tapered
+  precision, Kulisch (1997), Uguen et al. (2017), the Posit Standard (2022), Gustafson &
+  Yonemoto (2017), PT-Float (ARITH 2024), Lindstrom et al. (2018), IEEE 754-2019.
+* §6.1 states explicitly that **A21H is not a tapered format**: tapered varies *relative*
+  precision by binade, A21H varies the *interpretation of the payload* by class to give
+  absolute precision in a declared zone. Conflating them would be the easiest way to overclaim.
+
+Patent databases were not searched, and the paper says so.
+
 ## Unreleased — F-A14 numpy is now optional
 
 ### Fixed
