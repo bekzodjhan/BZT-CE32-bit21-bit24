@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — F-A25 prose test counts
+
+### Changed (docs)
+* `README.md` no longer quotes a test count. It said `373 passed` (actual 492) and
+  `260 tests`. A number that is right on the day it is written and wrong a week later reads
+  as evidence and is not; the suite's own output is the number. The v1.3.1/v1.4 audit and
+  report counts are left untouched as historical records.
+
 ## Unreleased — F-A23 sort-key scale
 
 ### Fixed (normative)
