@@ -86,8 +86,8 @@ def main() -> None:
         w = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    print(f"{"format":10s} {"codes":>12s} {"canonical":>13s} {"checked":>13s} "
-          f"{"ring_zero":>11s} {"body_in_zone":>12s}")
+    print(f"{'format':10s} {'codes':>12s} {'canonical':>13s} {'checked':>13s} "
+          f"{'ring_zero':>11s} {'body_in_zone':>12s}")
     for f in fmts:
         rs = [r for r in rows if r["format"] == f]
         tot = {k: sum(int(r[k]) for r in rs) for k in
