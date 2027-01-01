@@ -211,9 +211,18 @@ value order with 0 violations, including 17,498 adjacent pairs that binary64 can
 | BODY, `1 ≤ E ≤ 254` | `|err| ≤ 2^-22·|x|` | 21-bit significand, half-ulp |
 | BODY subnormal | `|err| ≤ 2^-148` | half of the `2^-147` step |
 | uniform ring | `|err| ≤ 2^-23` | step `2^-22`, half-step |
-| hull ring | `|err| ≤ d·2^-17`, `d = ` distance to the nearer integer | measured exactly for every gap binade `g = 0..31`: `half-spacing / d = 2^-17` |
-| **hybrid, in zone** | `|err| ≤ 2^-23` | `min(2^-23, d·2^-17)` |
+| hull ring, `d ≥ gap_step` | `|err| ≤ d·2^-17`, `d = ` distance to the nearer integer | per gap binade `g = 0..31`: `half-spacing / d = 2^-17` |
+| hull ring, `d < gap_step` | `|err| ≤ gap_step/2` | **hole**: `r = 0` is reserved for the exact zero offset, so the finest binade starts at `gap_step = 2^-33·(1 + 2^-16)` and not at `2^-33`; below it the exact integer comes from BODY (F-A22) |
+| **hybrid, in zone** | `|err| ≤ 2^-23` | `min(2^-23, max(d·2^-17, gap_step/2))` with `gap_step = 2^-(2^hull_s+1)·(1 + 2^-(F-1-hull_s))` |
 | hybrid, outside | `|err| ≤ 2^-22·|x|` | BODY only |
+
+The hull row is **piecewise, not a single law**: `d·2^-17` vanishes with `d`, but only down to
+`gap_step`. Below `gap_step` the hull grid has a hole of width `gap_step` between the exact
+integer and the first reachable offset, and the encoder falls back to BODY, so the error is
+bounded by `gap_step/2` and **does not shrink further**. For A21 that is `2^-34·(1+2^-16)`
+≈ 5.82e-11, and it is attained at `d = gap_step/2` (`tests/test_boundaries.py::
+test_ring_bound_is_tight_at_the_gap_step`). The bound as a single expression is
+`max(d·2^-17, gap_step/2)`.
 
 Consequences, measured (`results/v1.4/accuracy_by_binade.csv`): inside the zone the relative
 error is `2^-23` at `[1,2)` — **4× worse than binary32** — and improves to `2^-25`/`2^-27` at

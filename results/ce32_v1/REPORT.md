@@ -87,7 +87,7 @@ makes per value.
 
 | quantity | value | measured |
 |---|---|---|
-| A21H absolute error, inside the zone | `min(2^-23, d·2^-17)` | `results/ce32_v1/accuracy.csv` → `uniform_midpoints` = 1.192e-7 = 2^-23 |
+| A21H absolute error, inside the zone | `min(2^-23, max(d·2^-17, gap_step/2))` | `results/ce32_v1/accuracy.csv` → `uniform_midpoints` = 1.192e-7 = 2^-23 |
 | A21H absolute error, outside the zone | BODY: `2^-22 · |x|` (half-ulp) | 8.67e-8 relative at 2^20 … 2^127 |
 | A21H relative error, worst case | `≤ 2^-17` (attained only near `d = 1/2`) | `results/ce32_v1/accuracy_by_gap.csv` |
 | A21H_n9 | `min(2^-21, d·2^-15)`, BODY `2^-20·|x|` | `uniform_midpoints` = 3.576e-7 = 2^-21 |
@@ -338,7 +338,7 @@ The required near-integer values from the brief, measured against the exact deci
 | 80.04211854934692 | 80.042118549346924 | 3.83e-15 | 80.042121887207031 | 3.34e-6 | **a21h 8.7e8×** |
 
 (The split is exactly the zone boundary. Values **inside** `[1,128)` land on the hull grid,
-whose step is `d·2^-17`, and win by 23× to 10^8×. Values **below 1** are BODY, where A21H has
+whose step is `d·2^-17` down to `d = gap_step` (audit F-A22), and win by 23× to 10^8×. Values **below 1** are BODY, where A21H has
 21 significand bits against binary32's 24, so it *loses* by 3.5×–5.6×. The first three rows are
 that loss, and they are the reason the format is specified for `[1,128)` and not for `[0,1)`.)
 

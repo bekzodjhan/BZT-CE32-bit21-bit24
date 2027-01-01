@@ -50,18 +50,45 @@ class AdaptiveFormat:
         """Max absolute quantization error of the RING class with the uniform grid."""
         return pow2(-(self.F + 1))
 
+    @property
+    def gap_floor(self):
+        """Start of the finest hull binade: 2^-(2^hull_s + 1).
+
+        Binade g covers [2^-(g+2), 2^-(g+1)) for g in [0, 2^hull_s - 1], so the finest
+        binade starts at 2^-((2^hull_s - 1) + 2).
+        """
+        return pow2(-((1 << self.hull_s) + 1))
+
+    @property
+    def gap_step(self):
+        """Smallest non-zero gap the hull grid can actually reach.
+
+        `r = 0` is reserved for the exact zero offset, so the grid point `d = gap_floor`
+        is not reachable on the positive side: the first reachable one is `r = 1` at
+        `gap_floor * (1 + 2^-m2)` with `m2 = F - 1 - hull_s`.
+        """
+        return self.gap_floor * (1 + pow2(-(self.F - 1 - self.hull_s)))
+
     def ring_error_bound(self, x: Fraction) -> Fraction:
-        """Theoretical |F(x)-x| bound inside the RING zone for this grid (SPECIFICATION §9)."""
+        """|F(x)-x| bound inside the RING zone for this grid (SPECIFICATION §9).
+
+        The gap-relative law `d * 2^-(F-hull_s)` holds only for `d >= gap_step`. For
+        `d < gap_step` the hull grid has a hole: `(n+1, r=0)` falls outside the ±2
+        candidate window and the exact integer comes from BODY, so the best of the two
+        available candidates is at most `gap_step / 2`. Audit F-A22.
+
+        Equivalent single-expression form: `max(d * 2^-(F-hull_s), gap_step / 2)`.
+        """
         if self.grid == "fix":
             return self.ring_step
         a = abs(x)
         n = a.numerator // a.denominator
         u = a - n
         d = min(u, 1 - u)
-        K = self.F - 1
-        if d == 0:
-            return pow2(-((1 << self.hull_s) + 2)) / 2
-        return d * pow2(-(K - self.hull_s + 1))
+        step = self.gap_step
+        if d < step:
+            return step / 2
+        return d * pow2(-(self.F - self.hull_s))
 
     def body_rel_bound(self):
         return pow2(-(self.M + 1))

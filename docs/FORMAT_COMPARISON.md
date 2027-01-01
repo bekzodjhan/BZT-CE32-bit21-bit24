@@ -125,7 +125,8 @@ Values `n ± g` for integers `n = 1..128` and the gap `g` in the table; `max_abs
 | 1e-1 | 9.54e-08 | 1.53e-06 | 16× |
 | 1/4, 1/2 | 0 | 0 | exact in both |
 
-The hull grid's advantage decays as `d·2^-17` — enormous within `1e-5` of an integer, still 16× at
+The hull grid's advantage decays as `d·2^-17` down to `d = gap_step = 2^-33·(1+2^-16)`, below which
+it stops (audit F-A22) — enormous within `1e-5` of an integer, still 16× at
 `d = 0.1`, gone where `d = 1/2` is itself representable. posit32 is 2–4 orders of magnitude
 behind A21 on every row of this table.
 

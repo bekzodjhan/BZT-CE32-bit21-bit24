@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — F-A22 error-bound correction
+
+### Fixed (normative)
+* **The hull error bound is piecewise, not a single law.** `|err| <= d·2^-17` was stated for
+  every `d` = distance to the nearer integer. It fails below `gap_step = 2^-(2^hull_s+1)·(1+2^-m2)`
+  (`2^-33·(1+2^-16)` for A21): `r = 0` is reserved for the exact zero offset, so the finest hull
+  binade starts at `gap_step`, not at `2^-33`. Below it the encoder stores the exact integer
+  (BODY) and the error floors at `gap_step/2` (5.82e-11 for A21). Counterexample
+  `x = 2 - 2^-40`: measured error `2^-40`, the old claim gave `2^-57` (131072x).
+  `AdaptiveFormat.ring_error_bound` is now piecewise and `gap_floor` / `gap_step` are exposed;
+  `docs/SPECIFICATION_v1.4.md` §9, `SPECIFICATION.md` §4.1b/§9.3, `README.md`, `AGENTS.md` and
+  `results/ce32_v1/REPORT.md` were corrected. **No encoder/decoder behaviour changed** — the C
+  parity suite (263,886 encode + 4,030 decode vectors) still reports 0 mismatches.
+
 ## 1.4.0 (unreleased)
 
 The v1.4 design pass: one meaning per code, an exact ordering key, and the C/Python parity

@@ -81,6 +81,7 @@ in `results/` or to a test in `tests/`.
 | **F-A19** | 🟡 medium | ✅ fixed | v1.3 CSVs still carry the posit artefact (`max_rel = 1.94e+84`) — now warned about |
 | **F-A20** | ⚪ low | ❌ open | hull encoder's ±2 candidate window is sampled, not proven; no tie-break test |
 | **F-A21** | ⚪ low | ❌ open | no `pyproject.toml`, no `py.typed`; version only in `__init__` |
+| **F-A22** | 🔴 **high** | ✅ fixed | hull bound `d·2^-17` was stated for **all** `d`, but it fails below `gap_step = 2^-33·(1+2^-16)`: `r = 0` is reserved for the exact zero offset, so the finest binade does not start at `2^-33` and the error floors at `gap_step/2`. Counterexample `x = 2-2^-40`: measured `2^-40`, old claim `2^-57` (131072×). Spec/README/AGENTS/`results/` corrected; `ring_error_bound` is now piecewise; 4 tests added |
 
 Legend for the "where" of each open defect: the marker `BUG F-Axx` is written **in the code** at
 the defect site (`bzt_ce32/arithmetic.py`, `benchmarks/exhaustive.py`, `bzt_ce32/codecs.py`), so a

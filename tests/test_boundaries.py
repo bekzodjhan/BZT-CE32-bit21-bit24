@@ -5,10 +5,12 @@ from fractions import Fraction
 import pytest
 
 from bzt_ce32 import FORMATS
-from bzt_ce32.a21 import A21, A21_FIX, A22, A23
+from bzt_ce32.a21 import (A21, A21_FIX, A22, A23, A21_HULL_S4, A21_HULL_S6,
+                          A21_N9)
 from bzt_ce32.reference import frac, pow2
 
 FORMATS_A = [A21, A21_FIX, A22, A23]
+HULL_FORMATS = [A21, A22, A23, A21_N9, A21_HULL_S4, A21_HULL_S6]
 
 NEAR_INTEGER = ["0.99", "0.999", "0.999999", "1.000001", "1.0000001", "-0.999999",
                 "12.999999", "99.9999999", "-12.999999", "2.999999999"]
@@ -87,3 +89,64 @@ def test_overflow_threshold(fmt):
     assert fmt.decode_frac(fmt.encode_frac(mx)) == mx
     above = mx + mx * pow2(-fmt.M)
     assert fmt.encode_frac(above) == 0x40000000
+
+
+# ---------------------------------------------------------------------------------
+# F-A22 — the gap-relative bound stops at the hull grid's finest binade.
+#
+# The bound `err <= d * 2^-17` with `d` = distance to the nearer integer is false for
+# small `d`. The hull grid has 2^hull_s gap binades, so below `gap_step` there is a hole
+# between the exact integer and the first reachable offset, and the encoder falls back to
+# BODY. The correct statement is piecewise (SPECIFICATION §9).
+# ---------------------------------------------------------------------------------
+
+def test_gap_floor_and_gap_step_match_the_grid():
+    """`gap_step` must equal the first reachable non-zero offset, computed by `u_of_r`."""
+    for fmt in HULL_FORMATS:
+        assert fmt.gap_floor == pow2(-((1 << fmt.hull_s) + 1))
+        assert fmt.gap_step == fmt.u_of_r(1), fmt.name
+        assert fmt.u_of_r((1 << fmt.F) - 1) == 1 - fmt.gap_floor, fmt.name
+
+
+def test_ring_bound_holds_over_the_whole_gap_domain():
+    """Every binade boundary, midpoint and hole point satisfies `ring_error_bound`."""
+    for fmt in HULL_FORMATS:
+        m2 = fmt.F - 1 - fmt.hull_s
+        pts = set()
+        for g in range(0, 1 << fmt.hull_s):
+            lo, hi, sp = pow2(-(g + 2)), pow2(-(g + 1)), pow2(-(g + 2 + m2))
+            for p in (lo, lo + sp / 2, lo + sp, hi - sp, hi - sp / 2, (lo + hi) / 2):
+                if 0 < p <= Fraction(1, 2):
+                    pts.add(p)
+        pts.update(fmt.gap_step * Fraction(k, 64) for k in range(1, 64))
+        pts.update({fmt.gap_floor, fmt.gap_step / 2, Fraction(1, 2)})
+        for d in pts:
+            for n in (1, 2, 64, 127):
+                if n >= fmt.zone:
+                    continue
+                for x in (Fraction(n) + d, Fraction(n + 1) - d):
+                    err = abs(fmt.decode_frac(fmt.encode_frac(x)) - x)
+                    assert err <= fmt.ring_error_bound(x), (fmt.name, float(d), n)
+
+
+def test_ring_bound_is_tight_at_the_gap_step():
+    """`gap_step / 2` is attained, so the corrected bound is not slack."""
+    fmt = A21
+    x = Fraction(2) + fmt.gap_step / 2
+    err = abs(fmt.decode_frac(fmt.encode_frac(x)) - x)
+    assert err == fmt.gap_step / 2
+
+
+def test_counterexample_f_a22_below_integer():
+    """Audit F-A22: `2 - 2^-40` must not be claimed at `2^-57`.
+
+    The old symmetric claim `min(2^-23, d*2^-17)` with `d` the distance to the nearer
+    integer gives `2^-57` here; the measured error is `2^-40`, i.e. 131072x the claim.
+    """
+    x = Fraction(2) - pow2(-40)
+    err = abs(A21.decode_frac(A21.encode_frac(x)) - x)
+    old_claim = min(pow2(-23), pow2(-40) * pow2(-17))
+    assert err == pow2(-40)                 # measured, not assumed
+    assert err > old_claim                  # the old claim is false
+    assert err <= A21.ring_error_bound(x)   # the corrected claim holds
+    assert A21.ring_error_bound(x) == A21.gap_step / 2

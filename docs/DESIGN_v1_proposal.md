@@ -139,7 +139,8 @@ the Python `Fraction` reference on 1.6e6 random doubles (measured).
 | RING uniform | `2^-23` | `2^-17` |
 | **A21H** | **`2^-23`** | **`2^-17`** |
 
-A21H therefore has the pointwise bound `err(n+d) <= min(2^-23, d·2^-17)`: a flat `2^-23`
+A21H therefore has the pointwise bound `err(n+d) <= min(2^-23, max(d·2^-17, gap_step/2))`
+with `gap_step = 2^-33·(1+2^-16)` (audit F-A22): a flat `2^-23`
 ceiling over the whole zone. Against binary32's half-ulp that is **2× worse in `[1,2)`**
 (`2^-24`), equal in `[2,4)`, and **32× better in `[64,128)`** (`2^-18`) — stated as it is, not
 as a blanket win. At `d = 1e-7` it is `1.5e-13` where binary32 and posit32 both give `1.0e-7`.

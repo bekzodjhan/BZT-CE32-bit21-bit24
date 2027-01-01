@@ -158,11 +158,18 @@ with `side = u > 1/2`. For `d >= 1/2` the encoder uses `g = 0, m = 2^m2 - 1`.
 ### 4.1b Error bound (proved in §9.3)
 
 ```
-|F(x) - x| <= d * 2^-(K-S+1) = d * 2^-(F-S)          (RING, hull_flt)
+|F(x) - x| <= d * 2^-(K-S+1) = d * 2^-(F-S)     for d >= gap_step   (RING, hull_flt)
+|F(x) - x| <= gap_step / 2                       for d <  gap_step
 ```
 
-For A21: `|F(x)-x| <= d * 2^-17`. A value 1e-7 away from an integer is stored to ~7.6e-13
-absolute, versus 1.2e-7 for binary32 and for the uniform grid.
+with `gap_step = 2^-(2^S+1) * (1 + 2^-m2)` the first reachable non-zero offset (`r = 1`).
+The bound is **piecewise**: `r = 0` is reserved for the exact zero offset, so the grid point
+`d = 2^-(2^S+1)` itself is not reachable and the law stops at `gap_step`, not at `0`. Below
+it the encoder stores the exact integer (BODY) and the error no longer shrinks with `d`.
+
+For A21: `|F(x)-x| <= d * 2^-17` for `d >= 2^-33*(1+2^-16)`, and `<= 2^-34*(1+2^-16)`
+below. A value 1e-7 away from an integer is stored to ~7.6e-13 absolute, versus 1.2e-7 for
+binary32 and for the uniform grid.
 
 ### 4.2 `fix` — uniform in cell (`BZT-A21-fix`, not canonical)
 
@@ -304,12 +311,30 @@ For a gap `d` in `[2^-(g+2), 2^-(g+1))` the stored gap has `m2 = K-S` fractional
 the step is `d * 2^-m2` and
 
 ```
-|F(x) - x| <= d * 2^-(K-S+1) = d * 2^-(F-S)          (A21: d * 2^-17)
+|F(x) - x| <= d * 2^-(K-S+1) = d * 2^-(F-S)     for d >= gap_step  (A21: d * 2^-17)
+|F(x) - x| <= gap_step / 2                       for d <  gap_step
 ```
 
 which vanishes with `d`: the error is **proportional to the distance to the nearest
 integer**. The relative error on the gap is `2^-(K-S+1) = 2^-17` for every gap
-`>= 2^-(2^S+1) = 2^-33`. Consequences, both measured (`results/near_integer_by_gap.csv`):
+`>= gap_step = 2^-(2^S+1) * (1 + 2^-m2)`. The factor `(1 + 2^-m2)` is not cosmetic:
+`r = 0` is reserved for the exact zero offset, so the grid point `d = 2^-(2^S+1)` is
+**not reachable** on the positive side and the law stops one step higher.
+
+Below `gap_step` the grid has a hole: the candidates are the exact integer (BODY) and the
+first reachable offset, so
+
+```
+|F(x) - x| <= gap_step / 2                       for d < gap_step
+```
+
+and the error **does not shrink further as `d -> 0`**. For A21: `gap_step = 2^-33*(1+2^-16)`
+and the floor is `2^-34*(1+2^-16)` = 5.82e-11, attained at `d = gap_step/2`
+(`tests/test_boundaries.py::test_ring_bound_is_tight_at_the_gap_step`). Audit F-A22 records
+the counterexample that motivated the correction: at `x = 2 - 2^-40` the old single-law
+claim gave `2^-57` while the measured error is `2^-40`, i.e. 131072x the claim.
+
+Consequences, both measured (`results/near_integer_by_gap.csv`):
 
 * gap `1e-7`: `1.5e-13` absolute, 6.8e5 times better than binary32 (1.0e-7);
 * gap `0.49`: at `1.49` the hull grid is `2.3e-7` against binary32's `9.5e-9` (24x worse);
@@ -336,7 +361,7 @@ nucleus and ring is the only free parameter:
 
 | format | N | F | uniform step in zone | zone | relative precision outside | max finite |
 |---|---|---|---|---|---|---|
-| A21 | 7 | 22 | 2^-22 (max err 2^-23 fix, `d*2^-17` hull) | [1,128) | 2^-21 | 3.4e38 |
+| A21 | 7 | 22 | 2^-22 (max err 2^-23 fix, `d*2^-17` hull for `d >= gap_step`) | [1,128) | 2^-21 | 3.4e38 |
 | A22 | 6 | 23 | 2^-23 (max err 2^-24 fix, `d*2^-18` hull) | [1,64) | 2^-22 | 1.84e19 |
 | A23 | 5 | 24 | 2^-24 (max err 2^-25 fix, `d*2^-19` hull) | [1,32) | 2^-23 | 4.29e9 |
 
@@ -416,7 +441,7 @@ path, which is broken in this repository's `bench/formats.py` (`docs/findings.md
 |---|---|---|---|---|---|---|---|
 | float32 | 1 | – | 8 | 23 (+1 implicit) | – | `2^-24` | `3.4028235e38` |
 | P24 | 1 | – | 8 | 23 (+1) | – | `2^-24` | `3.4028235e38` |
-| A21 | 1 | 2 | 8 / 7 | 21 / 22 | `2^-22` (fix) / `d*2^-17` (hull) | `2^-21` | `3.4028237e38` |
+| A21 | 1 | 2 | 8 / 7 | 21 / 22 | `2^-22` (fix) / `d*2^-17` (hull, `d >= gap_step`) | `2^-21` | `3.4028237e38` |
 | A22 | 1 | 2 | 7 / 6 | 22 / 23 | `2^-23` (fix) / `d*2^-18` (hull) | `2^-22` | `1.8446744e19` |
 | A23 | 1 | 2 | 6 / 5 | 23 / 24 | `2^-24` (fix) / `d*2^-19` (hull) | `2^-23` | `4.2949673e9` |
 | Q16.16 | 1 | – | – | 16 | `2^-17` everywhere | – | `32767.99998` |
@@ -511,7 +536,7 @@ adds or corrects; everything above still applies to the plain A-formats and is u
 | BODY | `E` 8 · `m` 21, bias 127 | `E` 10 · `m` 19, bias 511 |
 | RING | `n` 7 · `r` 22, `F` 22 | `n` 9 · `r` 20, `F` 20 |
 | zone | `[1, 128)` | `[1, 512)` |
-| in-zone bound | `min(2^-23, d·2^-17)` | `min(2^-21, d·2^-15)` |
+| in-zone bound | `min(2^-23, max(d·2^-17, gap_step/2))` | `min(2^-21, max(d·2^-15, gap_step/2))` |
 | min subnormal | `2^-147` | `2^-529` |
 | max finite | `(2-2^-21)·2^127` | `(2-2^-19)·2^511` |
 | distinct finite values | **2,965,110,783** | 3,004,104,703 |
@@ -582,7 +607,7 @@ coverage of bits 31..0, the two identities, and that no encoded extreme leaves t
 |---|---|
 | every one of the 2^32 codes decodes to exactly the documented value | `results/ce32_v1/exhaustive_v1.csv`: 0 canonicality defects, 2 redundant zeros, 0 monotonicity violations per class, for all six formats |
 | the value counts above | same file, `canonical + below_double_resolution + 1` |
-| the bounds `min(2^-23, d·2^-17)` and `2^-21·|x|` | `results/ce32_v1/accuracy.csv` (`uniform_midpoints` = 2^-23, `binade_1p1`) and `results/worst_case*.csv` (exact supremum) |
+| the bounds `min(2^-23, max(d·2^-17, gap_step/2))` and `2^-21·|x|` | `results/ce32_v1/accuracy.csv` (`uniform_midpoints` = 2^-23, `binade_1p1`) and `results/worst_case*.csv` (exact supremum) |
 | special values, signed zero, overflow, underflow | `results/ce32_v1/special.csv`, `results/ce32_v1/oracle_check.csv` |
 | the C fast path equals the Python reference | `csrc/gen_vectors_v1.py` → 263,886 vectors (≈260,000 of them exact grid points), 0 mismatches |
 | ordering and reliability | `results/ce32_v1/ordering.csv` |

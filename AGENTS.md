@@ -28,7 +28,8 @@ in the background and poll the log.
 ## The format (v1.3.0)
 
 - **A21H N=7 is the format**: `s | class(2) | payload(29)`; BODY `E 8 | m 21`, RING
-  `n 7 | r 22`, zone `[1,128)`, error bound `min(2^-23, d*2^-17)`.
+  `n 7 | r 22`, zone `[1,128)`, error bound `min(2^-23, max(d*2^-17, gap_step/2))` with
+  `gap_step = 2^-33*(1+2^-16)` (audit F-A22: the plain `d*2^-17` law fails below `gap_step`).
 - **A21H N=9** (`E 10 | m 19`, `n 9 | r 20`, zone `[1,512)`) is a measured alternative, not
   a successor. **P24 is the binary32 oracle**, never a novel format.
 - Registry: `bzt_ce32/v1.py` (`FORMATS`, `PRIMARY`, `ALTERNATIVE`).

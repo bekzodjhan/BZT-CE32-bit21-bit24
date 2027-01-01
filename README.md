@@ -80,8 +80,16 @@ RING:  value = (-1)^s * (nucleus + u(ring))           u in [0,1), gap-relative
 ```
 
 The ring stores the gap to the nearest integer as a small binary float, so a value `n + d`
-is stored with absolute error `<= d * 2^-17` — the closer to an integer, the more precisely
-it is stored. That is the whole idea, and `results/near_integer_by_gap.csv` is its proof.
+is stored with absolute error `<= d * 2^-17` for `d >= gap_step` — the closer to an integer,
+the more precisely it is stored. That is the whole idea, and `results/near_integer_by_gap.csv`
+is its proof.
+
+The law is **piecewise and it stops**: it holds for `d >= gap_step = 2^-33·(1+2^-16)` and not
+all the way down to `0`. `r = 0` is reserved for the exact zero offset, so the finest binade
+starts at `gap_step` and below it the encoder stores the exact integer (BODY); the error there
+is bounded by `gap_step/2 = 5.82e-11` and no longer shrinks with `d`. Stated as one
+expression: `err <= max(d·2^-17, gap_step/2)`. See audit **F-A22** and
+`docs/SPECIFICATION_v1.4.md` §9.
 
 ## 2. Install
 
@@ -162,7 +170,8 @@ codes and that midpoint is computed exactly with `Fraction`.
 
 So A21H has a *uniform* 2^-23 ceiling over the whole zone — the same number binary32 gives at
 `[1,2)` — while keeping 1.5e-13 at gap 1e-7. `docs/` records the closed-form bound
-`err_A21H(n+d) <= min(2^-23, d * 2^-17)`.
+`err_A21H(n+d) <= min(2^-23, max(d * 2^-17, gap_step/2))` with `gap_step = 2^-33·(1+2^-16)`
+(audit F-A22: the plain `d * 2^-17` law fails below `gap_step`).
 
 ### The bit split is not arbitrary
 

@@ -133,7 +133,8 @@ hull ring                 side = r >> (F-1)                      (F-1 = 21 bits 
                           m    = j & 0xFFFF                                (16 residual bits)
                           d    = 2^-(g+2) · (1 + m/2^16);  u = side ? 1 - d : d;  v = ±(n + u)
 error bounds              BODY: |err| ≤ 2^-22·|x|;  uniform: |err| ≤ 2^-23;
-                          hull: |err| ≤ d·2^-17  (measured: half-spacing/d = 2^-17 for every g)
+                          hull: |err| ≤ d·2^-17 for d ≥ gap_step, else gap_step/2  (F-A22)
+                                gap_step = 2^-(2^hull_s+1)·(1+2^-m2) = 2^-33·(1+2^-16)
                           hybrid in zone: |err| ≤ 2^-23
 sort key                  bucket ∈ {−INF:0, neg:1, −0:2, +0:3, pos:4, +INF:5, NaN:6}
                           key = (bucket, ±|v|·2^148)   — an exact integer < 2^276
