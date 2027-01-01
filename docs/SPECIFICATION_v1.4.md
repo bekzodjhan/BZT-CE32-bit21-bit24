@@ -261,10 +261,15 @@ implementation, in any language, must compute the code from the split it is enco
 format object, never from a literal (audit F-A22b). Formats with no infinity (`Q16.16`,
 posit32) are outside the operator contract and must raise rather than return a finite code.
 
-**Ordering caveat (F-A23, open).** `sort_key(code)` currently takes no format, so it embeds
-the `E=8, M=21` split. It is correct for `a21h14` and **wrong for `a21h14_n9`** — both the
-magnitude and the order are affected. Do not use `sort_key` on a non-default split until
-that is fixed.
+**Ordering (F-A23).** `sort_key(code, fmt=A21H14)` scales the exact magnitude by
+`2**fmt.k_scale`, where `k_scale = bias + M` — 148 for `a21h14`, 530 for `a21h14_n9`. The
+module constant `K_SCALE = 148` is the default split's value only; using it for another split
+made every `a21h14_n9` subnormal raise and made the default-split key silently wrong.
+The key is only meaningful for codes of the format that owns them: the same 32-bit word has
+different values under different splits, so `fmt` must be passed explicitly for any split
+other than `a21h14`. The C `bf_cmp_v14` still carries `V14_K_SCALE 148` and five 64-bit
+limbs (320 bits); an `a21h14_n9` key needs 658 bits, so the C comparator remains
+default-split-only (F-A23b).
 
 ## 11. What v1.4 does *not* claim
 

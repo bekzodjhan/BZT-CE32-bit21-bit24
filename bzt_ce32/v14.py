@@ -37,7 +37,9 @@ CANON_INF = (BODY << CLASS_SHIFT) | (0xFF << 21)      # 0x3FE00000
 CANON_NAN = 0x7FFFFFFF
 RING_UNIFORM = 2
 
-# every value in the format is an integer multiple of 2**-K_SCALE (see `dyadic`)
+# every value in the DEFAULT split is an integer multiple of 2**-K_SCALE (see `dyadic`).
+# Use `V14Format.k_scale` for any other split: the scale is `bias + M`, which is 148 for
+# E=8/M=21 but 530 for E=10/M=19 (F-A23).
 K_SCALE = 148
 
 
@@ -70,6 +72,14 @@ class V14Format:
     @property
     def F(self):
         return self.hull.F
+
+    @property
+    def k_scale(self) -> int:
+        """`bias + M`: every finite value of THIS format is an integer multiple of 2^-k_scale.
+
+        The module constant `K_SCALE` is the value for the default split only (F-A23).
+        """
+        return self.bias + self.M
 
     @property
     def canon_inf(self) -> int:
@@ -222,9 +232,13 @@ def sort_key(code: int, fmt: V14Format = A21H14):
     """Exact total-order key over all 2^32 codes; independent of binary64.
 
     Returns `(bucket, value)` where the integer `value` is the exact magnitude scaled by
-    2**K_SCALE (negated for the negative half). Every finite value of the format is a multiple
-    of 2**-K_SCALE, so the scaling is exact; the largest magnitude is below 2**128, so the
-    integer never exceeds 2**276.
+    2**fmt.k_scale (negated for the negative half). Every finite value of the format is a
+    multiple of 2**-fmt.k_scale, so the scaling is exact; the largest magnitude is below
+    2**128, so the integer never exceeds 2**(128 + fmt.k_scale).
+
+    `fmt` defaults to `A21H14` and **must be passed for any other split**: the same 32-bit
+    word means different things under `E=8, M=21` and `E=10, M=19`, so a default-split key
+    computed on an `a21h14_n9` code is silently wrong (F-A23).
 
     Order: -INF < negative finite (ascending) < -0 < +0 < positive finite < +INF < NaN.
     Both zeros are distinct and -0 sorts first; NaN sorts last and is a single bucket, so the
@@ -238,8 +252,12 @@ def sort_key(code: int, fmt: V14Format = A21H14):
     if d is None:                                             # +-INF
         return (_NEG_INF, 0) if code & SIGN else (_POS_INF, 0)
     sign, p, k = d
-    assert k <= K_SCALE, f"dyadic exponent {k} exceeds K_SCALE"
-    mag = p << (K_SCALE - k)
+    scale = fmt.k_scale
+    if k > scale:                    # a code from another split: refuse rather than guess
+        raise ValueError(
+            f"dyadic exponent {k} exceeds k_scale {scale} of {fmt.name}: this code does not "
+            f"belong to that split (F-A23)")
+    mag = p << (scale - k)
     if p == 0:
         return (_NEG_ZERO, 0) if sign < 0 else (_POS_ZERO, 0)
     return (_NEG, -mag) if sign < 0 else (_POS, mag)

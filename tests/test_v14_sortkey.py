@@ -139,3 +139,58 @@ def test_n9_alternative_has_the_same_guarantees():
         if isinstance(v, Fraction):
             prev = v
     assert len(keys) == len(codes)
+
+
+# ---------------------------------------------------------------------------------
+# F-A23 — the key's scale is `bias + M`, not the module constant `K_SCALE`.
+#
+# `K_SCALE = 148` is `bias + M` for the default split (E=8, M=21). For `a21h14_n9`
+# (E=10, M=19) it is 530, and every subnormal of that format has a dyadic exponent
+# above 148, so `sort_key(code, A21H14_N9)` raised AssertionError on them.
+# ---------------------------------------------------------------------------------
+
+def test_sort_key_scale_follows_the_format():
+    assert A21H14.k_scale == A21H14.bias + A21H14.M == 148
+    assert A21H14_N9.k_scale == A21H14_N9.bias + A21H14_N9.M == 530
+    # k = 529 for the smallest a21h14_n9 subnormal: this used to raise AssertionError
+    smallest = (1 << 29) | 1
+    assert A21H14_N9.decode_frac(smallest) == Fraction(1, 2 ** 529)
+    bucket, mag = sort_key(smallest, A21H14_N9)
+    assert mag == 2                      # 1 * 2**(530 - 529)
+
+
+@pytest.mark.parametrize("fmt", [A21H14, A21H14_N9])
+def test_sort_key_magnitude_is_the_exact_value(fmt):
+    """The integer in the key is `|value| * 2**k_scale`, exactly, over random raw codes.
+
+    This is stronger than order alone: it pins the magnitude, so a scale error cannot
+    hide behind a bucket boundary.
+    """
+    rng = random.Random(20270101)
+    checked = 0
+    for _ in range(2000):
+        code = rng.getrandbits(32)
+        v = fmt.decode_frac(code)
+        if not isinstance(v, Fraction):
+            continue
+        _, mag = sort_key(code, fmt)          # `mag` is negated on the negative half
+        assert Fraction(abs(mag), 2 ** fmt.k_scale) == abs(v), hex(code)
+        checked += 1
+    assert checked > 1000
+
+
+@pytest.mark.parametrize("fmt", [A21H14, A21H14_N9])
+def test_sort_key_orders_the_whole_space_of_its_own_format(fmt):
+    """No adjacent pair of sorted finite values may be inverted by the key."""
+    rng = random.Random(20261231)
+    vals = []
+    for _ in range(4000):
+        code = rng.getrandbits(32)
+        v = fmt.decode_frac(code)
+        if isinstance(v, Fraction):
+            vals.append((code, v))
+    vals.sort(key=lambda cv: cv[1])
+    inverted = [(hex(a), hex(b)) for (a, va), (b, vb) in zip(vals, vals[1:])
+                if va < vb and sort_key(a, fmt) >= sort_key(b, fmt)]
+    assert not inverted, inverted[:5]
+

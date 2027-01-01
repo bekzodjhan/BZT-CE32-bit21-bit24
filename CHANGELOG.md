@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — F-A23 sort-key scale
+
+### Fixed (normative)
+* **`sort_key` scaled by a constant, not by the format.** `K_SCALE = 148` is `bias + M` for
+  the default split (`E=8, M=21`). `a21h14_n9` (`E=10, M=19`) needs `530`, so:
+  `sort_key(code, A21H14_N9)` raised `AssertionError: dyadic exponent 529 exceeds K_SCALE`
+  on every subnormal, and `sort_key(code)` with the default argument decoded `a21h14_n9`
+  words under the wrong split — the code for `1.5` produced the key for `1.875`, and
+  336 of 2990 adjacent sorted pairs came out inverted. `V14Format.k_scale = bias + M` now
+  drives the scaling, and the bare `assert` (which `python -O` removes) is an explicit
+  `ValueError`.
+* Tests: `sort_key` magnitude is checked to be exactly `|value| * 2**k_scale` for random raw
+  codes of both formats, and the order is checked over the whole sampled code space of each.
+* C `bf_cmp_v14` is unchanged and remains default-split-only: an `a21h14_n9` key needs 658
+  bits, the comparator carries 320 (`V14_K_SCALE 148`, five limbs). Registered as F-A23b.
+
 ## Unreleased — F-A24 signed zero
 
 ### Fixed (normative)
