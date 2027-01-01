@@ -40,8 +40,10 @@ $(BUILD)/bench3: bench3_avx2.c bzt.c bzt_fast.c | $(BUILD)
 check: all
 	@echo '== encoder vectors vs the Python implementation =='
 	@python3 gen_vectors.py | $(BUILD)/selftest
-	@echo '== exhaustive decode over all 2^32 codes, every code checked (writes results/exhaustive.csv) =='
+	@echo '== exhaustive decode over all 2^32 codes, v1.4 formats, every code checked (writes results/v1.4/exhaustive_v14.csv) =='
 	@python3 ../benchmarks/exhaustive.py --stride 1
+	@echo '== v1.4 hybrid vectors (A21H14 / A21H14_N9) vs Python =='
+	@python3 gen_vectors_v14.py | $(BUILD)/selftest_v14
 	@echo '== fast path vs reference: 16k vectors + 1.6e6 random doubles =='
 	@python3 gen_vectors.py | $(BUILD)/selftest_fast
 	@echo '== AVX2 decode kernel vs scalar, bit-exact =='

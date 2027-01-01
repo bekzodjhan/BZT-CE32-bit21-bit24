@@ -19,6 +19,11 @@ FIELDS = ["format", "shard", "shards", "stride", "codes", "canonical", "noncanon
           "redundant_zero", "checked_canonical", "below_double_resolution", "ring_zero",
           "body_in_zone", "reserved_body", "inf_payload", "nan_codes", "ring_uniform",
           "value_lost", "zero_sign_lost"]
+
+# The shipped formats are the default target (F-A13); the stale v1.3 name and path are what
+# made the committed driver regenerate the wrong file.
+DEFAULT_FORMATS = "a21h14,a21h14_n9"
+DEFAULT_OUT = OUT / "v1.4" / "exhaustive_v14.csv"
 # Redundant zero encodings, per format. In v1.3 BODY with scale 0 and fraction 0 decodes to
 # +-0 (0x20000000 / 0xa0000000) while the encoder always emits 0x00000000 / 0x80000000, so
 # there are exactly two. In v1.4 the canonical zero *is* 0x20000000 / 0xa0000000, so there
@@ -46,12 +51,26 @@ def run(fmt: str, shard: int, shards: int, stride: int):
     return rows[0]
 
 
+def check_totals(fmt: str, tot: dict, stride: int = 1) -> None:
+    """Assert the per-format invariants for one format's summed counters (F-A13)."""
+    assert tot["codes"] == 2 ** 32, (fmt, tot)
+    assert tot["value_lost"] == 0, (fmt, tot)
+    assert tot["zero_sign_lost"] == 0, (fmt, tot)
+    if stride == 1:
+        assert tot["noncanonical"] == EXPECTED_NONCANONICAL[fmt], (fmt, tot)
+        assert tot["redundant_zero"] == EXPECTED_REDUNDANT_ZERO[fmt], (fmt, tot)
+    else:
+        # canonicality is sampled 1-in-stride, so the counts are bounds, not values
+        assert tot["noncanonical"] <= EXPECTED_NONCANONICAL[fmt], (fmt, tot)
+        assert tot["redundant_zero"] <= EXPECTED_REDUNDANT_ZERO[fmt], (fmt, tot)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stride", type=int, default=61)
     ap.add_argument("--shards", type=int, default=4)
-    ap.add_argument("--formats", default="a21,a21_fix,a22,a23")
-    ap.add_argument("--out", default=str(OUT / "exhaustive.csv"))
+    ap.add_argument("--formats", default=DEFAULT_FORMATS)
+    ap.add_argument("--out", default=str(DEFAULT_OUT))
     args = ap.parse_args()
     if not EXE.exists():
         sys.exit("build first: make -C csrc")
@@ -62,8 +81,9 @@ def main() -> None:
         for r in ex.map(lambda j: run(*j), jobs):
             rows.append(r)
     OUT.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore")
+        w = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
     print(f"{"format":10s} {"codes":>12s} {"canonical":>13s} {"checked":>13s} "
@@ -81,16 +101,7 @@ def main() -> None:
         # The substantive invariants: a duplicate may differ in its code, never in its
         # value and never in the sign of its zero. Both counters are computed by the C
         # program; FIELDS used to drop them, so nothing ever asserted them (F-A28).
-        assert tot["value_lost"] == 0, (f, tot)
-        assert tot["zero_sign_lost"] == 0, (f, tot)
-        if args.stride == 1:
-            # exact counts are only meaningful when every code was visited
-            assert tot["noncanonical"] == EXPECTED_NONCANONICAL[f], (f, tot)
-            assert tot["redundant_zero"] == EXPECTED_REDUNDANT_ZERO[f], (f, tot)
-        else:
-            # canonicality is sampled 1-in-stride, so the counts are bounds, not values
-            assert tot["noncanonical"] <= EXPECTED_NONCANONICAL[f], (f, tot)
-            assert tot["redundant_zero"] <= EXPECTED_REDUNDANT_ZERO[f], (f, tot)
+        check_totals(f, tot, args.stride)
     print(f"\nwrote {args.out}")
 
 

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 
-from .a21 import A21, A21_FIX, A22, A22_FIX, A23, A23_FIX, HybridFormat
+from .a21 import A21, A21_FIX, A21H_N9, A22, A22_FIX, A23, A23_FIX, HybridFormat
 from .fixedpoint import Q16_16
 from .p24 import P24_FORMAT
 from .posit import POSIT32
@@ -69,11 +69,12 @@ FORMATS = {
     "q16.16": Q16_16,
     "posit32_es2": POSIT32,
     "float64": _F64(),
+    "a21h_n9": _Adaptive(A21H_N9),
+    # a21h14 and a21h14_n9 (V14Format) are added by __init__
 }
 
 # formats that are 32-bit and fully specified (usable as storage candidates)
-# F-A17: a21h14, a21h14_n9 and a21h_n9 are missing (P0-2 in AUDIT.md)
-CANDIDATES = ("p24", "a21h", "a21", "a21_fix", "a22", "a23")
+CANDIDATES = ("a21h14", "a21h14_n9", "a21h_n9", "p24", "a21h", "a21", "a21_fix", "a22", "a23")
 BASELINES = ("q16.16", "posit32_es2")
 
 

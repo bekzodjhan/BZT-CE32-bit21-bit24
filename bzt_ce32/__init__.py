@@ -2,13 +2,13 @@
 
 Public API:
     FORMATS            registry: p24, a21, a21_hull, a22, a23, q16.16, posit32_es2, float64,
-                       a21h14 and a21h14_n9 (v1.4, the current adaptive design)
+                       a21h_n9 (v1.3 N=9), a21h14 and a21h14_n9 (v1.4, the current design)
     A21, A21_HULL, A22, A23   AdaptiveFormat parameter sets
     encode_frac / decode_frac per format object
     ExactAccum         exact binned accumulator (BZT-P24 arithmetic mechanism)
     correctly_rounded  exact operation + one rounding, for the adaptive formats
 """
-from .a21 import (A21, A21_FIX, A22, A22_FIX, A23, A23_FIX, AdaptiveFormat,
+from .a21 import (A21, A21_FIX, A21H_N9, A22, A22_FIX, A23, A23_FIX, AdaptiveFormat,
                   order_key)
 from .arithmetic import ExactAccum, correctly_rounded, dot_exact
 from .codecs import BASELINES, CANDIDATES, FORMATS, roundtrip
