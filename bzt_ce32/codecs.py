@@ -5,13 +5,11 @@
 """
 from __future__ import annotations
 
-import numpy as np
 
 from .a21 import A21, A21_FIX, A22, A22_FIX, A23, A23_FIX, HybridFormat
 from .fixedpoint import Q16_16
 from .p24 import P24_FORMAT
 from .posit import POSIT32
-from . import vector
 
 
 class _Adaptive:
@@ -31,6 +29,8 @@ class _Adaptive:
         return self.fmt.decode_f64(code)
 
     def quantize(self, x):
+        # vector pulls in numpy; importing the package must not (F-A14).
+        from . import vector
         if isinstance(self.fmt, HybridFormat):
             return vector.q_a21h(x)
         return vector.q_a21(x, self.fmt)
@@ -51,6 +51,9 @@ class _F64:
         raise TypeError
 
     def quantize(self, x):
+        # numpy is optional: importing the package must work on a bare interpreter (F-A14).
+        # Only the vectorised path needs it, so it is imported where it is used.
+        import numpy as np
         return np.asarray(x, dtype=np.float64)
 
 

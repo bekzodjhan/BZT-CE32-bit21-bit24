@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — F-A14 numpy is now optional
+
+### Fixed
+* **`import bzt_ce32` no longer requires numpy.** `codecs.py` imported numpy at module level
+  for one call inside a default `quantize`, and imported `vector` eagerly, which imports numpy
+  at *its* module level — so the whole package was unimportable on a bare interpreter even
+  though the scalar exact path never touches numpy. Both imports are now lazy: the package
+  imports and every scalar path works without numpy, and `quantize` raises a normal
+  `ImportError` if it is actually needed and absent.
+
+### A test that was not testing what it claimed
+The first guard for this used `find_module`/`load_module`, the finder API **removed in Python
+3.12**. On 3.13 the finder was silently ignored, `import numpy` succeeded, and the test would
+have passed with the defect present. Rewritten with `find_spec` plus `sys.modules['numpy'] =
+None`, and the mutation run confirms it now goes red when the eager import is restored:
+
+```
+F-A14  restore the module-level `from . import vector`   -> 1 failed
+```
+
+Worth recording because it is the audit's own pattern, one level up: the guard against guards
+that cannot fail was itself a guard that could not fail. It was caught only because the test
+was run against the unfixed code first.
+
 ## Unreleased — tests/test_guards.py, and the mutation run that validates it
 
 ### Added

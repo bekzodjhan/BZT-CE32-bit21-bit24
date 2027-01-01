@@ -136,3 +136,47 @@ def test_the_driver_expects_different_values_for_the_two_families():
     assert "zero_sign_lost" in mod.FIELDS
     # every format the driver knows about must be described in both tables
     assert set(mod.EXPECTED_REDUNDANT_ZERO) == set(mod.EXPECTED_NONCANONICAL)
+
+
+# --- F-A14: the package must import on a bare interpreter ---------------------------------
+
+def test_package_imports_without_numpy():
+    """F-A14: `import bzt_ce32` failed outright when numpy was absent, because codecs.py
+    imported it at module level for a single call inside a default `quantize`. numpy is
+    needed only by the vectorised path, so it belongs where that path is.
+
+    The test runs a subprocess with numpy blocked, because numpy is installed here and a plain
+    `import` would pass either way -- a guard that cannot fail.
+    """
+    import subprocess
+    import sys
+    import textwrap
+
+    script = textwrap.dedent("""
+        import sys
+        # find_module/load_module were removed in 3.12; a finder must implement find_spec or
+        # it silently does nothing and the test passes with numpy present.
+        class Block:
+            def find_spec(self, name, path=None, target=None):
+                if name == 'numpy' or name.startswith('numpy.'):
+                    raise ImportError('numpy blocked')
+        sys.meta_path.insert(0, Block())
+        sys.modules['numpy'] = None
+        try:
+            import numpy  # noqa: F401
+            print('BLOCK-DID-NOT-WORK'); sys.exit(3)
+        except ImportError:
+            pass
+        import bzt_ce32
+        from bzt_ce32.v14 import sort_key, A21H14_N9
+        assert len(bzt_ce32.FORMATS) >= 13
+        from fractions import Fraction
+        assert bzt_ce32.roundtrip('a21', 1.5) == Fraction(3, 2)
+        assert sort_key(0x20000000, A21H14_N9) is not None
+        print('OK')
+    """)
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    run = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
+                         cwd=str(root), env={"PYTHONPATH": str(root), "PATH": "/usr/bin:/bin"})
+    assert "OK" in run.stdout, (run.stdout, run.stderr[-2000:])
