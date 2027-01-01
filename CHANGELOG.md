@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — F-A27..F-A30 exhaustive verifier and its driver
+
+### Fixed
+* **`zero_sign_lost` (F-A27).** `redundant_zero` merged two different things: a benign
+  duplicate zero, and a zero that came back with the wrong sign. The second is a defect.
+  Split, with `signbit` compared across the round trip. Result over the whole 2^32 code
+  space of `a21h14`, `a21h14_n9`, `a21h`, `a21`: `zero_sign_lost = 0` for all four, so the
+  worry did not materialise — but it is now visible if it ever does.
+* **`FIELDS` dropped `value_lost` (F-A28).** `csv.DictWriter(..., extrasaction="ignore")`
+  discarded the one counter that says "a duplicate encoding lost its value", so no CSV ever
+  contained it and nothing asserted it. Added, together with `zero_sign_lost`, and both are
+  now asserted to be `0`.
+* **`EXPECTED_REDUNDANT_ZERO` was one constant (F-A29).** It is `2` for v1.3 and `0` for
+  v1.4, where the canonical zero *is* the BODY zero. Now a per-format dict.
+* **The driver could not regenerate the v1.4 CSV (F-A30).** `assert noncanonical == 0` is
+  false for the v1.4 hybrids by design (205,783,040 legal duplicate encodings, F-A13), so
+  the assert could never pass and the CSV was unmaintainable. Replaced by per-format
+  expectations and stride-aware bounds: exact at `--stride 1`, an upper bound otherwise.
+
+### Regenerated
+`results/exhaustive.csv` (v1.3, 4 formats) and `results/v1.4/exhaustive_v14.csv`
+(a21h14, a21h14_n9, `--stride 1`). **Every pre-existing cell is byte-identical** — only the
+new column was added. The measurements did not change; the instrumentation did.
+
 ## Unreleased — F-A25 prose test counts
 
 ### Changed (docs)

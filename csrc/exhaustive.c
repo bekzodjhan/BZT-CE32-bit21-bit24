@@ -35,7 +35,8 @@ static double dec_any(const afmt *f, uint32_t code)
 }
 
 typedef struct {
-    unsigned long long codes, canonical, noncanonical, redundant_zero, ring_zero,
+    unsigned long long codes, canonical, noncanonical, redundant_zero, zero_sign_lost,
+                       ring_zero,
                        body_in_zone, reserved_body, inf_payload, nan_codes,
                        checked_canonical, below_double_resolution, ring_uniform,
                        value_lost;
@@ -163,8 +164,12 @@ static void scan(const afmt *f, uint64_t lo, uint64_t hi, uint64_t stride, count
         if (enc_any(f, v) == (uint32_t)code) c->canonical++;
         else if (v == 0.0) {
             /* BODY with scale 0 and fraction 0 also decodes to zero: a legal but redundant
-             * encoding of +/-0. Counted separately from a real canonicality defect. */
-            c->redundant_zero++;
+             * encoding of +/-0. Counted separately from a real canonicality defect -- but
+             * only after checking that the sign survives, because "redundant zero" and
+             * "zero that came back with the wrong sign" are not the same thing and the old
+             * counter could not tell them apart (audit F-A27). */
+            if (signbit(dec_any(f, enc_any(f, v))) != signbit(v)) c->zero_sign_lost++;
+            else c->redundant_zero++;
         } else {
             /* a duplicate must still carry the same value: decode(encode(v)) == v */
             double v2 = dec_any(f, enc_any(f, v));
@@ -196,13 +201,13 @@ int main(int argc, char **argv)
     scan(f, lo, hi, stride, &c);
     printf("format,shard,shards,stride,codes,canonical,noncanonical,redundant_zero,"
            "checked_canonical,below_double_resolution,ring_zero,body_in_zone,reserved_body,"
-           "inf_payload,nan_codes,ring_uniform,value_lost\n");
+           "inf_payload,nan_codes,ring_uniform,value_lost,zero_sign_lost\n");
     printf("%s,%d,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,"
-           "%llu\n",
+           "%llu,%llu\n",
            g_v14 ? (f->N == 9 ? "a21h14_n9" : "a21h14") : f->name,
            shard, shards, (unsigned long long)stride, c.codes, c.canonical, c.noncanonical,
            c.redundant_zero, c.checked_canonical, c.below_double_resolution, c.ring_zero,
            c.body_in_zone, c.reserved_body, c.inf_payload, c.nan_codes, c.ring_uniform,
-           c.value_lost);
+           c.value_lost, c.zero_sign_lost);
     return 0;
 }
