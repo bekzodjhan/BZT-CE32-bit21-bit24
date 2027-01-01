@@ -20,6 +20,12 @@ duplicates, 0 unexplained non-canonical codes). The v1.3 design stays importable
 `a21h_n9`) and its results stay in `results/ce32_v1/` (with a `NOTICE.md`: the posit32 rows there
 predate two baseline fixes).
 
+**Paper draft:** [`docs/PAPER_A_A21H.md`](docs/PAPER_A_A21H.md) — format, correctness, error
+map, arithmetic, prior-art comparison and limitations, every claim carrying an evidence label
+(`PROVED`/`TESTED`/`MEASURED`/`REPORTED`/`HYPOTHESIS`/`UNKNOWN`/`FAILED`). Its novelty claim is
+deliberately narrow and its §8 lists what the evidence does not support. Prior-art search is
+**not done**, so it makes no novelty verdict.
+
 **Start here if you want the state of the project in one file: [`AUDIT.md`](AUDIT.md)** — every
 known defect marked with severity and status, what is measured and strong, the roadmap, and
 paste-ready task prompts.
