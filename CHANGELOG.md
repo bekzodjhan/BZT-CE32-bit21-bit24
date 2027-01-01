@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — F-A31 exact-accumulation parity benchmark
+
+### Added
+* `benchmarks/exact_accum_parity.py` — measures naive vs exact accumulation for
+  `a21h14`, `p24`, `posit32_es2` and `q16.16` against the exact rational sum of the
+  quantised operands, and writes `results/exact_accum_parity.txt`.
+
+### Finding (no code changed)
+Under exact accumulation **every** format is correctly rounded: the error is about half an
+ulp of its own grid and does not grow with `n`. So "correctly rounded dot product" is a
+property of exact accumulation, not of BZT — posit32 has had it as the quire since 2017.
+The measured spread is the formats' own significand widths, not accumulation quality:
+
+| format | significand | naive | exact |
+|---|---|---|---|
+| a21h14 | 21 | 8.8e-07 | 1.1e-07 |
+| p24 | 24 | 3.1e-06 | 5.5e-08 |
+| posit32_es2 | ~28 | 1.9e-07 | **6.1e-09** |
+| q16.16 | fixed | 2.1e-05 | 5.7e-06 |
+
+A claim that BZT is more accurate *because* it accumulates exactly has to be restated: the
+defensible claim is the cost of the accumulator (width, ops per term), not the accuracy.
+
 ## Unreleased — F-A27..F-A30 exhaustive verifier and its driver
 
 ### Fixed

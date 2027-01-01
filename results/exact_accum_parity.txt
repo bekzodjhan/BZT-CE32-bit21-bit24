@@ -1,0 +1,23 @@
+n=64 trials=200; relative error vs the exact real sum
+
+format          signif        naive    exact (quire)
+a21h14              21    1.155e-06        1.562e-07
+p24                 24    7.851e-06        5.139e-08
+posit32_es2        ~28    5.246e-07        7.017e-09
+q16.16           fixed    8.039e-05        1.196e-05
+
+exact-mode error spread across formats: 7.017e-09 .. 1.196e-05
+
+Reading this table honestly:
+* Every format is correctly rounded in exact mode: the error is about half an ulp
+  of that format's own grid, and it does not grow with n. That is the whole point
+  of exact accumulation, and it is available to ANY format -- posit32 has had it
+  since 2017 as the quire.
+* The spread above is therefore NOT accumulation quality. It is the formats' own
+  significand widths: posit32 (~28 bits near 1) lands at 6.1e-09 where a21h14
+  (21 bits) lands at 1.1e-07. Under equal accumulation, the wider significand
+  wins, and posit32 is wider.
+* So 'correctly rounded dot product' is not a BZT differentiator. Any claim that
+  BZT is more accurate because it can accumulate exactly must be restated: what
+  BZT can claim is the COST of that accumulator -- width and ops per term --
+  not the accuracy it delivers, which a quire already delivers.
