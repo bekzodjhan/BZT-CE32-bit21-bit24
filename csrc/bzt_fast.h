@@ -22,6 +22,14 @@
  * +-inf lives in BODY's reserved exponent (0x3FE00000). */
 extern const afmt BZT_A21H;
 
+/* +INF code for THIS split: BODY with the exponent field all ones and a zero mantissa.
+ * `BF_V14_CANON_INF` is the E=8/M=21 value; for E=10/M=19 it decodes to a finite number and
+ * the encoder returned a huge finite value instead of infinity (F-A22c). */
+static inline uint32_t bf_v14_canon_inf(const afmt *f)
+{
+    return (uint32_t)((BZT_BODY << BF_CLASS_SHIFT) | ((unsigned)f->emax << f->M));
+}
+
 static inline double bf_pow2i(int e)
 {
     union { uint64_t u; double d; } v;

@@ -161,6 +161,8 @@ def dot_exact_codes(ca, cb, fmt) -> Fraction:
 _NAN_POS = 0x7FFFFFFF
 _NAN_NEG = 0xFFFFFFFF
 
+_SPECIALS: dict[int, tuple[int, int, int]] = {}
+
 
 def _is_nan(v) -> bool:
     return isinstance(v, float) and math.isnan(v)
@@ -170,8 +172,38 @@ def _is_inf(v) -> bool:
     return isinstance(v, float) and math.isinf(v)
 
 
-def _signed_nan(negative: bool) -> int:
-    return _NAN_NEG if negative else _NAN_POS
+def _specials(fmt) -> tuple[int, int, int]:
+    """Canonical `(inf+, inf-, nan)` codes, read from the format's own encoder.
+
+    Hard-coding `0x40000000` is wrong for v1.4: there it is the uniform ring with payload
+    0, which decodes to 0, so `INF + 0` and `INF * 2` returned 0 with no exception
+    (F-A22b). Deriving the codes from `fmt.encode_frac` keeps the arithmetic layer in step
+    with the format definition instead of duplicating it.
+
+    Formats with no infinity (Q16.16, posit) are outside the §10.1 contract and raise here
+    instead of producing a plausible but wrong code.
+    """
+    got = _SPECIALS.get(id(fmt))
+    if got is None:
+        try:
+            got = (fmt.encode_frac(math.inf), fmt.encode_frac(-math.inf),
+                   fmt.encode_frac(math.nan))
+        except (OverflowError, TypeError) as exc:
+            raise TypeError(
+                f"correctly_rounded is undefined for {getattr(fmt, 'name', fmt)!r}: "
+                "the format has no infinity") from exc
+        _SPECIALS[id(fmt)] = got
+    return got
+
+
+def _inf(fmt, negative: bool) -> int:
+    inf_pos, inf_neg, _ = _specials(fmt)
+    return inf_neg if negative else inf_pos
+
+
+def _nan(fmt, negative: bool = False) -> int:
+    nan = _specials(fmt)[2]
+    return nan | 0x80000000 if negative else nan
 
 
 def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
@@ -179,9 +211,9 @@ def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
     va, vb = fmt.decode_frac(ca), fmt.decode_frac(cb)
     sa, sb = bool(ca & 0x80000000), bool(cb & 0x80000000)
     if _is_nan(va):
-        return _signed_nan(sa)
+        return _nan(fmt, sa)
     if _is_nan(vb):
-        return _signed_nan(sb)
+        return _nan(fmt, sb)
     if op in ("add", "sub"):
         if op == "sub":
             sb = not sb
@@ -189,31 +221,31 @@ def correctly_rounded(fmt, op: str, ca: int, cb: int) -> int:
         if _is_inf(va) or _is_inf(vb):
             if _is_inf(va) and _is_inf(vb):
                 if sa != sb:
-                    return _NAN_POS                          # inf + (-inf)
-                return 0x40000000 | (0x80000000 if sa else 0)
+                    return _nan(fmt)                         # inf + (-inf)
+                return _inf(fmt, sa)
             s = sa if _is_inf(va) else sb
-            return 0x40000000 | (0x80000000 if s else 0)
+            return _inf(fmt, s)
         return fmt.encode_frac(va + vb)
     if op == "mul":
         if _is_inf(va) or _is_inf(vb):
             if va == 0 or vb == 0:
-                return _NAN_POS
+                return _nan(fmt)
             s = (sa != sb)
-            return 0x40000000 | (0x80000000 if s else 0)
+            return _inf(fmt, s)
         return fmt.encode_frac(va * vb)
     if op == "div":
         if _is_inf(va) and _is_inf(vb):
-            return _NAN_POS
+            return _nan(fmt)
         if _is_inf(va):
             s = (sa != sb)
-            return 0x40000000 | (0x80000000 if s else 0)
+            return _inf(fmt, s)
         if _is_inf(vb):
             return fmt.encode_frac(Fraction(0)) if not sa and not sb else fmt.encode_frac(Fraction(0))
         if vb == 0:
             if va == 0:
-                return _NAN_POS
+                return _nan(fmt)
             s = (sa != sb)
-            return 0x40000000 | (0x80000000 if s else 0)
+            return _inf(fmt, s)
         return fmt.encode_frac(va / vb)
     raise ValueError(f"unknown op {op!r}")
 

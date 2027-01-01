@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — F-A22b/F-A22c format-aware special values
+
+### Fixed (normative)
+* **Special values are derived per format, not hard-coded.** `correctly_rounded` returned
+  the v1.3 INF literal `0x40000000` for every special result. In v1.4 that code is the
+  uniform ring with payload 0 and decodes to **0**, so `INF + 0` and `INF * 2` silently
+  returned `0`. The codes now come from `fmt.encode_frac`; a format with no infinity
+  (Q16.16, posit32) raises `TypeError` instead of inventing a plausible code (F-A22b).
+* **+INF is a function of the payload split.** `(BODY << 29) | (0xFF << 21)` was a module
+  constant in Python (`v14.py`) and in C (`bzt.h`). It is only correct for `E=8, M=21`:
+  for `a21h14_n9` (`E=10, M=19`) it decodes to `1.68e+126`, so `encode_frac(inf)` returned
+  that finite number and `is_canonical` rejected the real infinity code `0x3FF80000`.
+  Replaced by `V14Format.canon_inf` and `bf_v14_canon_inf(f)`. The C parity suite caught
+  the C half (`canonical=263885 mismatches=1`) and now reports `263886, 0` (F-A22c).
+* Tests: the special-value suite now runs over `A21, A22, A23, a21h14, a21h14_n9, p24`
+  instead of the v1.3 trio, and asserts `INF + 0`, `INF * 2`, `-INF + 0` and the per-split
+  infinity code.
+
+### Known open
+* **F-A23** — `sort_key(code)` takes no format, so it is wrong for `a21h14_n9`: the
+  magnitude is wrong and 336 of 2990 adjacent sorted pairs break. Not fixed here; it needs
+  a signature change and is tracked separately.
+
 ## Unreleased — F-A22 error-bound correction
 
 ### Fixed (normative)

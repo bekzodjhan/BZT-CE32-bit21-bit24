@@ -280,7 +280,7 @@ uint32_t bf_encode_hybrid(const afmt *f, double x)
 
 uint32_t bf_encode_v14(const afmt *f, double x)
 {
-    return encode_hybrid_core(f, x, BF_V14_CANON_INF, BZT_BODY << BF_CLASS_SHIFT);
+    return encode_hybrid_core(f, x, bf_v14_canon_inf(f), BZT_BODY << BF_CLASS_SHIFT);
 }
 
 double bf_decode_v14(const afmt *f, uint32_t code)

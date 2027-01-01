@@ -39,6 +39,9 @@ uint32_t q1616_encode(double x);
 double   q1616_decode(uint32_t code);
 
 /* v1.4 (one meaning per code): class 2 is always the uniform grid, +-INF is BODY E = 0xFF */
+/* BF_V14_CANON_INF is the +INF code for the DEFAULT split (E=8, M=21) only. Use
+ * bf_v14_canon_inf(f) for any other split: for E=10/M=19 the constant decodes to a finite
+ * value, so the encoder emitted a huge finite number instead of infinity (F-A22c). */
 #define BF_V14_CANON_INF 0x3FE00000u
 #define BF_V14_CANON_NAN 0x7FFFFFFFu
 uint32_t bf_encode_v14(const afmt *f, double x);

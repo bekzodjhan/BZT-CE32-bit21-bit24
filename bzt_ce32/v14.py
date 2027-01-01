@@ -30,7 +30,9 @@ from .a21 import (A21, A21_FIX, A21_N9, A21_FIX_N9, BODY, CLASS_SHIFT, NAN, RING
                   _frac)
 from .reference import pow2
 
-# canonical specials: the sign is or-ed in, so these are the sign-less payloads
+# canonical specials: the sign is or-ed in, so these are the sign-less payloads.
+# `CANON_INF` is the value for the DEFAULT split (E=8, M=21) only; use
+# `V14Format.canon_inf` for any other split (F-A22c).
 CANON_INF = (BODY << CLASS_SHIFT) | (0xFF << 21)      # 0x3FE00000
 CANON_NAN = 0x7FFFFFFF
 RING_UNIFORM = 2
@@ -70,6 +72,17 @@ class V14Format:
         return self.hull.F
 
     @property
+    def canon_inf(self) -> int:
+        """+INF code: BODY with the exponent field all ones and a zero mantissa.
+
+        Derived from this instance's split. The module-level `CANON_INF` is only correct
+        for `E = 8, M = 21`; for `a21h14_n9` (`E = 10, M = 19`) it decodes to a finite
+        number, so `encode_frac(inf)` returned a huge finite value and `is_canonical`
+        rejected the real infinity code (F-A22c).
+        """
+        return (BODY << CLASS_SHIFT) | (self.e_max << self.M)
+
+    @property
     def zone(self):
         return self.hull.zone
 
@@ -104,7 +117,7 @@ class V14Format:
 
     def encode_frac(self, x, negative_zero: bool = False) -> int:
         if isinstance(x, float) and not math.isfinite(x):
-            return CANON_NAN if x != x else ((SIGN if x < 0 else 0) | CANON_INF)
+            return CANON_NAN if x != x else ((SIGN if x < 0 else 0) | self.canon_inf)
         if isinstance(x, float) and x == 0.0:
             negative_zero = negative_zero or math.copysign(1.0, x) < 0
         if isinstance(x, str) and x.strip().startswith("-"):
@@ -115,7 +128,7 @@ class V14Format:
         if a == 0:
             return sign | (BODY << CLASS_SHIFT)          # canonical +-0
         if self.hull._body(a) is None:                   # overflow
-            return sign | CANON_INF
+            return sign | self.canon_inf
         cands = self._candidates(a)
         if not cands:                                    # underflow: BODY rounded to zero
             return sign | (BODY << CLASS_SHIFT)
@@ -164,7 +177,7 @@ class V14Format:
     def is_canonical(self, code: int) -> bool:
         v = self.decode_frac(code)
         if isinstance(v, float):
-            return code == (CANON_NAN if v != v else ((SIGN if v < 0 else 0) | CANON_INF))
+            return code == (CANON_NAN if v != v else ((SIGN if v < 0 else 0) | self.canon_inf))
         return self.encode_frac(v, negative_zero=bool(code & SIGN)) == code & 0xFFFFFFFF
 
     # ---- exact dyadic form -------------------------------------------------

@@ -242,6 +242,30 @@ The mandatory list (all classes, all reserved exponents, ±INF, NaN, ±0, normal
 overflow, underflow, ring boundaries, BODY/RING transitions, rounding boundaries, round-trip,
 canonicality) is covered case by case in `tests/test_v14_format.py`.
 
+### 10.1 Special-value codes are a function of the payload split
+
+The special codes are **not** universal constants. They follow from `E` and `M`:
+
+| quantity | definition | `a21h14` (E=8, M=21) | `a21h14_n9` (E=10, M=19) |
+|---|---|---|---|
+| `+INF` | `BODY<<29 \| (e_max << M)` | `0x3FE00000` | `0x3FF80000` |
+| `-INF` | `SIGN \| +INF` | `0xBFE00000` | `0xBFF80000` |
+| `NaN` | `0x7FFFFFFF` (sign bit free) | `0x7FFFFFFF` | `0x7FFFFFFF` |
+| `+0` / `-0` | `BODY<<29`, sign optional | `0x20000000` / `0xA0000000` | same |
+
+`e_max = 2^E - 1`. Writing `0x3FE00000` into an `a21h14_n9` word does **not** produce
+infinity: it decodes to `1.6759759912428246e+126`, a finite value (audit F-A22c). Any
+implementation, in any language, must compute the code from the split it is encoding.
+
+`correctly_rounded` (§10 of `SPECIFICATION.md`) therefore takes its special codes from the
+format object, never from a literal (audit F-A22b). Formats with no infinity (`Q16.16`,
+posit32) are outside the operator contract and must raise rather than return a finite code.
+
+**Ordering caveat (F-A23, open).** `sort_key(code)` currently takes no format, so it embeds
+the `E=8, M=21` split. It is correct for `a21h14` and **wrong for `a21h14_n9`** — both the
+magnitude and the order are affected. Do not use `sort_key` on a non-default split until
+that is fixed.
+
 ## 11. What v1.4 does *not* claim
 
 * Not a new precision: the significand is still 21 bits, so `2^-22` relative outside the zone.

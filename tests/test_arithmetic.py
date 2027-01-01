@@ -5,11 +5,14 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from bzt_ce32 import FORMATS, ExactAccum, correctly_rounded, dot_exact
+from bzt_ce32 import (FORMATS, A21H14, A21H14_N9, P24_FORMAT, ExactAccum,
+                        correctly_rounded, dot_exact)
 from bzt_ce32.a21 import A21, A21_FIX, A22, A23, INF, CLASS_SHIFT
 
 rng = np.random.default_rng(11)
 FMTS = [A21, A22, A23]
+# every format for which §10.1 (correctly rounded operators) is defined
+ARITH_FORMATS = [A21, A22, A23, A21H14, A21H14_N9, P24_FORMAT]
 
 
 @pytest.mark.parametrize("fmt", FMTS)
@@ -72,12 +75,14 @@ def test_hull_grid_is_far_better_for_tiny_gaps():
     assert e_hull < e_fix / 1000, (e_hull, e_fix)
 
 
-@pytest.mark.parametrize("fmt", FMTS)
+@pytest.mark.parametrize("fmt", ARITH_FORMATS)
 def test_special_value_arithmetic(fmt):
-    nan = 0x7FFFFFFF
-    inf = 0x40000000
+    """The special codes come from `fmt`, never from a literal (F-A22b, F-A22c)."""
+    inf = fmt.encode_frac(float("inf"))
+    nan = fmt.encode_frac(float("nan"))
     zero = fmt.encode_frac("0")
     one = fmt.encode_frac("1")
+    assert fmt.decode_frac(inf) == float("inf")
     assert correctly_rounded(fmt, "add", inf, inf | 0x80000000) == nan
     assert correctly_rounded(fmt, "mul", zero, inf) == nan
     assert correctly_rounded(fmt, "div", zero, zero) == nan
@@ -86,6 +91,58 @@ def test_special_value_arithmetic(fmt):
     assert correctly_rounded(fmt, "add", nan, one) == nan
     assert correctly_rounded(fmt, "mul", nan, zero) == nan
     assert correctly_rounded(fmt, "sub", inf, inf) == nan
+
+
+@pytest.mark.parametrize("fmt", [A21H14, A21H14_N9])
+def test_infinity_is_absorbing_for_v14(fmt):
+    """F-A22b: `INF + 0` and `INF * 2` are INF. They used to be 0.
+
+    `correctly_rounded` emitted the v1.3 INF `0x40000000`, which in v1.4 is the uniform
+    ring with payload 0 and decodes to 0, so both returned 0 with no exception.
+    """
+    inf = fmt.encode_frac(float("inf"))
+    ninf = fmt.encode_frac(float("-inf"))
+    zero = fmt.encode_frac(0)
+    assert fmt.decode_frac(correctly_rounded(fmt, "add", inf, zero)) == float("inf")
+    assert fmt.decode_frac(correctly_rounded(fmt, "mul", inf, fmt.encode_frac(2))) == float("inf")
+    assert fmt.decode_frac(correctly_rounded(fmt, "add", ninf, zero)) == float("-inf")
+    nan = fmt.decode_frac(correctly_rounded(fmt, "add", inf, ninf))
+    assert nan != nan
+
+
+def test_canon_inf_depends_on_the_split():
+    """F-A22c: +INF is BODY with the exponent field all ones for THIS split.
+
+    The module-level `CANON_INF` is only correct for E=8, M=21; for `a21h14_n9`
+    (E=10, M=19) it decodes to a finite number, so `encode(inf)` produced a huge finite
+    value and `is_canonical` rejected the real infinity code.
+    """
+    assert A21H14.canon_inf == 0x3FE00000                 # E=8,  M=21
+    assert A21H14_N9.canon_inf == 0x3FF80000              # E=10, M=19
+    assert A21H14.canon_inf != A21H14_N9.canon_inf
+    for fmt in (A21H14, A21H14_N9):
+        assert fmt.decode_frac(fmt.canon_inf) == float("inf")
+        assert fmt.is_canonical(fmt.canon_inf)
+
+
+def test_posit_nar_does_not_invent_an_infinity_code():
+    """posit32 has no infinity, so a NaR operand is outside §10.1: it must say so
+    rather than return `0x40000000`, which in posit is an ordinary finite value."""
+    posit = FORMATS["posit32_es2"]
+    assert posit.decode_frac(0x80000000) != posit.decode_frac(0x80000000)   # NaR reads as NaN
+    with pytest.raises(TypeError, match="no infinity"):
+        correctly_rounded(posit, "add", 0x80000000, posit.encode_frac("1"))
+
+
+def test_q16_16_has_no_specials_at_all():
+    """Q16.16 has no NaN and no infinity, so the guard is only reachable directly.
+
+    It is asserted directly because `correctly_rounded` on two finite Q16.16 codes never
+    reaches the special path -- which is the correct behaviour, not a gap.
+    """
+    from bzt_ce32.arithmetic import _specials
+    with pytest.raises(TypeError, match="no infinity"):
+        _specials(FORMATS["q16.16"])
 
 
 def test_exact_accumulator_matches_rational_reference():
