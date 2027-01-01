@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — tests/test_guards.py, and the mutation run that validates it
+
+### Added
+* `tests/test_guards.py` (12 tests). Ten of the fifteen audit findings were a guard that
+  could not fail, so these tests assert the **bad** path is reachable, not just that the good
+  path works. Each names its finding and what the code did before the fix.
+
+### Mutation-tested
+A guard that has never been seen to fail is not a guard, so each fix was reverted in turn and
+the suite re-run. All four mutations are caught:
+
+| mutation | result |
+|---|---|
+| F-A24: every zero result forced to `+0` | 4 failed |
+| F-A23: `k_scale` back to the literal `148` | 1 failed |
+| F-A29: `EXPECTED_REDUNDANT_ZERO` back to one constant | 1 failed |
+| F-A28: `value_lost` dropped from `FIELDS` | 1 failed |
+
+One honest limitation, found by doing this: the F-A23 mutation is caught by
+`test_the_two_formats_do_not_share_a_scale`, **not** by the key-ordering test. A uniform
+scale change preserves order, so ordering cannot detect it — only the scale assertion can.
+The ordering test is still worth having (it caught the 1.5-read-as-1.875 inversion), but it
+is not the guard against this particular regression, and the file now says so.
+
 ## Unreleased — F-A23b the C comparator could not hold a21h14_n9
 
 ### Fixed
