@@ -48,10 +48,10 @@ returns a wrong answer silently (`F-A16`); it is documented and marked `xfail`, 
 | # | item | effect |
 |---|---|---|
 | F-A16 | `dot_exact_codes` decodes **binary32** fields, not A21H codes, and does not raise | silent wrong answer; the "exact dot product" claim is unbacked for the shipped format (only A21-fix is exact) |
-| F-A13 | `benchmarks/exhaustive.py` asserts `noncanonical == 0`, which is false for the primary format | the driver **crashes** on `a21h14`; the CI exhaustive job never covers v1.4 |
+| F-A13 | ✅ fixed 2027-01-01 — the driver asserts per-format counts, defaults to `a21h14,a21h14_n9` and writes `results/v1.4/exhaustive_v14.csv` | sweep coverage restored |
 | F-A15 | `make check` and CI do not run `selftest_v14`; the parity test **skips** in CI | v1.4 parity is never exercised in CI |
-| F-A17 | `codecs.CANDIDATES` lacks `a21h14`, `a21h14_n9`, `a21h_n9` | generic tooling silently skips the current format |
-| F-A14 | `import bzt_ce32` requires numpy | the pure-Python core cannot be imported on a minimal machine |
+| F-A17 | ✅ fixed 2027-01-01 — `CANDIDATES` includes `a21h14`, `a21h14_n9`, `a21h_n9` | tooling now sees the current format |
+| F-A14 | ✅ fixed 2027-01-01 — numpy is imported only in the vectorised path | core imports on a bare interpreter |
 | F-A19 | v1.3 CSVs still show the posit artefact (`max_rel = 1.94e+84`) | a reader can quote a bug as a result |
 | — | relative accuracy outside `[8,128)` | 4× worse than binary32, and the cliff at 128 is one ulp wide |
 | — | speed | 48× encode, 73× add over binary32; no SIMD for v1.4 |

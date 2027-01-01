@@ -31,14 +31,14 @@ was traced to a CSV; the two external repositories were inspected at file level.
 | id | severity | status | one line |
 |---|---|---|---|
 | **F-A16** | **critical — silent wrong answer** | open (marked `xfail`) | `dot_exact_codes` / `ExactAccum.add_code_product` decode **binary32** fields; fed an A21H code they return a wrong rational without raising |
-| **F-A13** | high — tooling | open | `benchmarks/exhaustive.py` asserts `noncanonical == 0` and therefore **crashes** on the primary format; it also drops `value_lost` and writes the stale filename |
+| **F-A13** | high — tooling | ✅ fixed 2027-01-01 | driver defaults to the v1.4 formats, writes `results/v1.4/exhaustive_v14.csv`, checks per-format totals (`check_totals`), keeps `value_lost` / `zero_sign_lost` and writes LF |
 | **F-A15** | high — CI | open | `make check` and the CI `c` job never run `selftest_v14`; `tests/test_v14_parity.py` **skips** in the CI `python` job (binary not built) |
-| **F-A17** | medium — registry | open | `codecs.CANDIDATES` lacks `a21h14`, `a21h14_n9`, `a21h_n9` |
-| **F-A14** | medium — dependency | open | `import bzt_ce32` hard-requires numpy (via `codecs.py`); nothing pins it |
-| **F-A18** | low — docs | open | `docs/findings.md` still says the upstream posit encoder drops the sign bit (fixed upstream) |
+| **F-A17** | medium — registry | ✅ fixed 2027-01-01 | `CANDIDATES` now includes `a21h14`, `a21h14_n9`, `a21h_n9`; `a21h_n9` is registered |
+| **F-A14** | medium — dependency | ✅ fixed 2027-01-01 | numpy is imported only inside the vectorised `quantize`; the core imports without it |
+| **F-A18** | low — docs | ✅ fixed 2027-01-01 | `docs/findings.md` F-01 carries the upstream-fixed status note |
 | **F-A19** | medium — record | open | v1.3 CSVs still contain the posit artefact (`boundary` / `max_rel = 1.94e+84`) with no warning |
 | **F-A20** | low — proof | open | the hull encoder's ±2 candidate window is empirically exact but never proven or tie-tested |
-| **F-A21** | low — packaging | open | no `pyproject.toml`, no `py.typed`; version lives only in `__init__` |
+| **F-A21** | low — packaging | ✅ fixed 2027-01-01 | added `pyproject.toml` (PEP 621, version 1.4.0, numpy extra) and `bzt_ce32/py.typed` |
 
 ## 3. Findings in detail
 
