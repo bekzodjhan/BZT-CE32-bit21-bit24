@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — F-A32 the exact accumulator wrapped silently
+
+### Fixed
+* **`acc46.overflow` was never set (F-A32).** `acc46_result` tested it and returned NaN, and
+  the struct declared it, but `acc46_add_product` never wrote it — a guard that could not
+  fire. `fix_units` also did `llround(fabs(v) * 8388608.0)` into an `int64_t`, which is
+  undefined behaviour for `|v| >= 2^40` (~1.1e12), far inside the `a21_fix` range of 3.35e38.
+
+  Measured before the fix:
+
+  ```
+  v=1e+13   v*v exact=1e+26   acc46=1.20893e+24   overflow=0   WRONG
+  v=3e+38   v*v exact=9e+76   acc46=1.20893e+24   overflow=0   WRONG
+  ```
+
+  One term, an ordinary magnitude, a plausible-looking wrong answer. After the fix both
+  return NaN with `overflow = 1`. `fix_units` now reports range failure instead of
+  converting, and `__builtin_add_overflow` guards the 128-bit accumulation.
+  `selftest_fast` gained six probes (`acc46_probes=6 acc46_mismatches=0`).
+
+### The accumulator width claim that survives F-A31
+
+F-A31 showed that "correctly rounded" is not a BZT differentiator. The claim that does
+survive is the width of the accumulator, and it is now measured against published figures:
+
+| accumulator | width | source |
+|---|---|---|
+| posit32 quire | **512 bits** | Posit Standard (2022), `16·nbits` = `nbits²/2` |
+| binary32 Kulisch super-accumulator | **584 bits** | Kulisch sizing, `2(bias+fbits) + 2·bias + 2 + 30` |
+| this project, `acc46` | **128 bits** | `__int128` in `csrc/bzt_fast.h` |
+
+So the accumulator is **4.6× narrower** than a Kulisch accumulator for the same 32-bit
+storage — but with a restricted validity domain (`|v| < 2^40`, `|sum| < 2^127` units at
+2^-46), which F-A32 has now made explicit and enforced instead of silent. That is the
+defensible claim: same accuracy, much narrower accumulator, over a declared range.
+
 ## Unreleased — F-A31 exact-accumulation parity benchmark
 
 ### Added

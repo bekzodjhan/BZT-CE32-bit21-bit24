@@ -545,8 +545,13 @@ double acc46_result(const acc46 *a)
 }
 
 /* value(code) = units * 2^-23 with units = n*2^23 + r*2 (fix grid); a product of two stored
- * values is therefore an integer multiple of 2^-46. */
-static inline int64_t fix_units(uint32_t code)
+ * values is therefore an integer multiple of 2^-46.
+ *
+ * Returns 0 on success, -1 when the value does not fit in int64 at that scale, which happens
+ * for |v| >= 2^40 (~1.1e12) -- far inside the A21_FIX range of 3.35e38. Converting such a
+ * value with llround() was undefined behaviour and produced a silently wrong product
+ * (audit F-A32). */
+static inline int fix_units(uint32_t code, int64_t *out)
 {
     unsigned cls = (code >> BF_CLASS_SHIFT) & 3u;
     uint32_t payload = code & ((1u << BF_CLASS_SHIFT) - 1);
@@ -554,16 +559,27 @@ static inline int64_t fix_units(uint32_t code)
     if (cls == BZT_RING) {
         units = ((int64_t)(payload >> 22) << 23) | ((int64_t)(payload & ((1u << 22) - 1)) << 1);
     } else if (cls == BZT_BODY) {
-        double v = bf_decode(&BZT_A21, code);
-        units = (int64_t)llround(fabs(v) * 8388608.0);
+        double v = fabs(bf_decode(&BZT_A21, code));
+        double s = v * 8388608.0;
+        if (!(s < 9.2233720368547758e18)) return -1;      /* also rejects NaN */
+        units = (int64_t)llround(s);
     } else {
+        *out = 0;
         return 0;
     }
-    return (code & BF_SIGN) ? -units : units;
+    *out = (code & BF_SIGN) ? -units : units;
+    return 0;
 }
 
 void acc46_add_product(acc46 *a, uint32_t ca, uint32_t cb)
 {
-    int64_t ua = fix_units(ca), ub = fix_units(cb);
-    a->v += (__int128)ua * (__int128)ub;                 /* units of 2^-46, exact */
+    if (a->overflow) return;
+    int64_t ua, ub;
+    if (fix_units(ca, &ua) || fix_units(cb, &ub)) { a->overflow = 1; return; }
+    __int128 sum;
+    if (__builtin_add_overflow(a->v, (__int128)ua * (__int128)ub, &sum)) {
+        a->overflow = 1;
+        return;
+    }
+    a->v = sum;                                          /* units of 2^-46, exact */
 }

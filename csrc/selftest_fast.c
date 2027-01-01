@@ -88,7 +88,31 @@ int main(int argc, char **argv)
             nrand++;
         }
     }
-    printf("vectors=%ld vector_mismatches=%ld random=%ld random_mismatches=%ld\n",
-           nvec, bad, nrand, nbad);
-    return (bad || nbad) ? 1 : 0;
+    /* F-A32: acc46 must refuse what it cannot hold instead of wrapping. fix_units() scales by
+     * 2^23 into an int64, so the accumulator is exact only for |v| < 2^40; a single product
+     * above that used to come back as a plausible-looking wrong number with overflow == 0. */
+    long nacc = 0, nacc_bad = 0;
+    const double acc_probe[] = {1.0, 1.0e6, 1.0e10, 1.0e12, 1.0e13, 3.0e38};
+    for (unsigned i = 0; i < sizeof acc_probe / sizeof acc_probe[0]; i++) {
+        unsigned c = bf_encode(&BZT_A21_FIX, acc_probe[i]);
+        double v = bf_decode(&BZT_A21_FIX, c);
+        acc46 a;
+        acc46_init(&a);
+        acc46_add_product(&a, c, c);
+        double got = acc46_result(&a);
+        int expect_ok = fabs(v) < ldexp(1.0, 40);
+        int is_ok = isfinite(got) && !a.overflow;
+        if (is_ok != expect_ok) {
+            fprintf(stderr, "[acc46] v=%.17g got=%g overflow=%d expected_ok=%d\n",
+                    v, got, a.overflow, expect_ok);
+            nacc_bad++;
+        }
+        if (is_ok && fabs(got - v * v) > 1e-9 * fabs(v * v)) {
+            fprintf(stderr, "[acc46] v=%.17g got=%g want=%g\n", v, got, v * v);
+            nacc_bad++;
+        }
+        nacc++;
+    }
+    printf("acc46_probes=%ld acc46_mismatches=%ld\n", nacc, nacc_bad);
+    return (bad || nbad || nacc_bad) ? 1 : 0;
 }
