@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Python 3.11 syntax gate (T02)
+
+### Fixed
+* **`benchmarks/exhaustive.py:69` did not parse on Python 3.11.** It used PEP 701 nested
+  same-quote f-strings (`f"{"format":10s} ..."`), which is 3.12+ only. `SyntaxError: f-string:
+  expecting '}'` on 3.11; fine on 3.13.
+
+### Why it was invisible
+The 3.11 CI job runs only `pytest tests`, and the suite never imports `benchmarks/`. The one
+job that runs `exhaustive.py` runs it on **3.13**. So the file was broken for the oldest
+supported interpreter and no job could see it.
+
+### Added
+* A **syntax gate** in the `tests.yml` matrix: every `.py` is compiled on the matrix
+  interpreter before pytest runs. Mutation-tested by restoring the bad f-string —
+  `3.13 -> 0 syntax errors` (does not catch), `3.11 -> 1 error` (catches). That is the whole
+  argument for gating on the oldest interpreter rather than the newest.
+
 ## Unreleased — F-A34 prior art, and two citations that were wrong
 
 ### Fixed
