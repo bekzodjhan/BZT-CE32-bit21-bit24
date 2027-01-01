@@ -39,13 +39,15 @@ for a binary32 Kulisch accumulator, over a declared and now enforced range. The 
 survives is *same accuracy, much narrower accumulator* — not *more accurate*.
 `benchmarks/exact_accum_parity.py`, `results/exact_accum_parity.txt`.
 
-**Known issues, in the open:** `import bzt_ce32` hard-requires numpy (F-A14). Fixed in this
-cycle: C `bf_cmp_v14` was limited to `K_SCALE = 148` so `--cmp` could not run on `a21h14_n9`
-(F-A23b), the exhaustive driver could not regenerate its own CSVs (F-A30, F-A29, F-A28), the exact
-accumulator wrapped silently because its overflow flag was never set (F-A32), every zero came
-back `+0` (F-A24), the hull bound was false below `d = gap_step` (F-A22), specials were built
-from v1.3 literals (F-A22b/F-A22c), `sort_key` used a fixed scale (F-A23), and exact
-accumulation read A21H codes as binary32 (F-A16). Status, evidence and the remaining fix plan:
+**Known issues:** the P0 defects are fixed (2027-01-01): `import bzt_ce32` works without numpy
+(F-A14), the exhaustive driver now defaults to the v1.4 formats and regenerates
+`results/v1.4/exhaustive_v14.csv` (F-A13), `CANDIDATES` includes `a21h14`, `a21h14_n9` and
+`a21h_n9` (F-A17), packaging is in `pyproject.toml` (F-A21), the README diagram is the v1.4 one
+(F-A7), and `docs/findings.md` F-01 is annotated fixed upstream (F-A18). Fixed earlier in this
+cycle: C `bf_cmp_v14` scale (F-A23b), exhaustive counters (F-A30, F-A29, F-A28, F-A27), exact
+accumulator overflow flag (F-A32), zero sign (F-A24), hull bound (F-A22), specials
+(F-A22b/F-A22c), `sort_key` scale (F-A23), exact accumulation format (F-A16). Still open: F-A8
+(identifier names) and F-A20 (hull window sampled, not proved). Status, evidence and the remaining fix plan:
 [`docs/STATUS.md`](docs/STATUS.md), [`docs/AUDIT_v1.4.md`](docs/AUDIT_v1.4.md),
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -84,20 +86,20 @@ python3 benchmarks/v14_ml.py       # -> results/v1.4/ml.csv
 | **BZT-A22 / A23** | 7/22 and 6/23 scale/significand splits | the same machine with a wider/narrower zone; measured, not recommended |
 | baselines | Q16.16, posit32 es=2 | implemented in the same package so the comparison is like-for-like |
 
-Bit layout of A21 (bits 31…0):
+Bit layout of **BZT-A21H v1.4** (bits 31…0; normative: `docs/SPECIFICATION_v1.4.md` §1):
 
 ```
-31   30 29   28 … 22        21 … 0            class 00 (RING)
- s    c c    scale (8)      significand (21)
- s    c c    nucleus (7)    ring code (22)   class 01 (BODY)
- s    10     0 …                               class 10 = ±Infinity
- s    11     0 …                               class 11 = NaN (canonical 0x7FFFFFFF)
+31   30 29   28 … 22        21 … 0            class 00 = RING_HULL
+ s    c c    nucleus (7)    ring code (22)   hull grid, beacon near integers
+ s    01     E (8)          m (21)           class 01 = BODY; E = 0xFF -> +-INF (m = 0)
+ s    10     n (7)          r (22)           class 10 = RING_UNIFORM, every payload legal
+ s    11     payload        payload          class 11 = NaN (canonical 0x7FFFFFFF)
 ```
 
-Decode (`u(r)` is the ring map, SPEC §4.1):
+Decode (`u(r)` is the ring map, SPEC §4.1; the v1.3 layout had a scale field in class 00):
 
 ```
-BODY:  value = (-1)^s * 2^(scale - 127) * (1 + significand / 2^21)
+BODY:  value = (-1)^s * 2^(E - 127) * (1 + m / 2^21)
 RING:  value = (-1)^s * (nucleus + u(ring))           u in [0,1), gap-relative
 ```
 
