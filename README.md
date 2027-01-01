@@ -24,11 +24,22 @@ predate two baseline fixes).
 known defect marked with severity and status, what is measured and strong, the roadmap, and
 paste-ready task prompts.
 
-**Known issues, in the open:** the exhaustive driver crashes on the primary format (F-A13) and
-`import bzt_ce32` hard-requires numpy (F-A14). Two defects were **fixed on 2026-12-31**: exact
-accumulation read A21H codes as binary32 (F-A16, `dot([0x2FF00000],[0x2FF00000])` returned
-1.9e-19 instead of 9/4) and CI never ran the C/Python parity binary (F-A15). Status, evidence and
-the remaining fix plan:
+**What the exact accumulator does and does not buy you (audit F-A31).** Correct rounding of a
+dot product is a property of *exact accumulation*, not of this format — posit32 has had it since
+2017 as the quire. Measured on the same operands, every format is correctly rounded in exact
+mode, and posit32's wider significand makes it the more accurate of the two (7.0e-09 against
+1.6e-07). What this project can defend is the **width** of the accumulator: 128 bits against 584
+for a binary32 Kulisch accumulator, over a declared and now enforced range. The framing that
+survives is *same accuracy, much narrower accumulator* — not *more accurate*.
+`benchmarks/exact_accum_parity.py`, `results/exact_accum_parity.txt`.
+
+**Known issues, in the open:** `import bzt_ce32` hard-requires numpy (F-A14) and C `bf_cmp_v14`
+is limited to `K_SCALE = 148`, so `--cmp` cannot run on `a21h14_n9` (F-A23b). Fixed in this
+cycle: the exhaustive driver could not regenerate its own CSVs (F-A30, F-A29, F-A28), the exact
+accumulator wrapped silently because its overflow flag was never set (F-A32), every zero came
+back `+0` (F-A24), the hull bound was false below `d = gap_step` (F-A22), specials were built
+from v1.3 literals (F-A22b/F-A22c), `sort_key` used a fixed scale (F-A23), and exact
+accumulation read A21H codes as binary32 (F-A16). Status, evidence and the remaining fix plan:
 [`docs/STATUS.md`](docs/STATUS.md), [`docs/AUDIT_v1.4.md`](docs/AUDIT_v1.4.md),
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

@@ -28,6 +28,15 @@ than binary32. The BZT contribution attached to P24 is an **arithmetic mechanism
 an exact binned accumulator that makes dot products and reductions correctly rounded and
 order-independent. It is measured separately from the format.
 
+**What that mechanism is not (audit F-A31).** Correct rounding of a reduction is a property of
+*exact accumulation*, not of BZT: any format gets it, and posit32 has had it since 2017 as the
+quire. Measured on the same operands (`benchmarks/exact_accum_parity.py`), every format is
+correctly rounded in exact mode, and the remaining differences are the formats' own significand
+widths — posit32 (~28 bits) reaches 7.0e-09 where A21H (21 bits) reaches 1.6e-07. **Do not
+claim superior accuracy from the accumulator.** The claim that survives is the *width* of the
+accumulator: 128 bits here against 584 for a binary32 Kulisch accumulator and 512 for a
+posit32 quire, over a declared validity range.
+
 ---
 
 ## 2. Common header
@@ -412,9 +421,21 @@ Storage stays IEEE binary32; reductions are accumulated exactly:
 
 * a finite binary32 is `m*2^e`, `|m| < 2^24`, `e ∈ [-149, 104]`;
 * a product is `m*2^e`, `|m| < 2^48`, `e ∈ [-298, 208]`;
-* the accumulator is a signed integer window over `2^[-320, 240]` (4096 bins of 64 bits, or
-  one 384-bit integer in the C path), exact while `|count| < 2^40`;
 * one final `RNE` rounding produces the result.
+
+Three implementations, with three different width statements — the specification used to
+describe only a proposed design and quoted it as if it were the shipped C path (audit F-A33):
+
+| implementation | width | exact while |
+|---|---|---|
+| Python `ExactAccum` (`bzt_ce32/arithmetic.py`) | unbounded `int` | always — no overflow is possible |
+| C `acc46` (`csrc/bzt_fast.h`) | **128 bits** (`__int128`) | `|v| < 2^40` and `|sum| < 2^127` units at `2^-46`; otherwise NaN with `overflow = 1` |
+| proposed binned design | 4096 bins of 64 bits | `|count| < 2^40` |
+
+The 384-bit / 4096-bin figures describe a **design**, not either shipped implementation. The C
+path is 128 bits, which is exact only over the declared range: `fix_units` scales by `2^23` into
+an `int64_t`, so a value of `1e13` already exceeds it. That limit used to be silent — `acc46`
+returned a wrapped product with `overflow == 0` (audit F-A32) — and is now enforced.
 
 Bound: the result is the correctly rounded sum of the exact products (error `<= 0.5 ulp` of
 the exact sum) for every `n` and every ordering, whereas the sequential binary32 sum only

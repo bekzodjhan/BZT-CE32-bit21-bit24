@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased — F-A31/F-A33 the framing, and a spec that misdescribed its own code
+
+### Changed (framing, from F-A31)
+* `README.md` and `SPECIFICATION.md` §1 no longer imply that correctly rounded reduction is a
+  property of this format. It is a property of exact accumulation, which posit32 has had as the
+  quire since 2017, and with a wider significand posit32 is the *more* accurate of the two
+  (7.0e-09 vs 1.6e-07). The claim the project now makes is the one the evidence supports: **same
+  accuracy, much narrower accumulator** — 128 bits against 584 for a binary32 Kulisch
+  accumulator, over a declared range.
+* `README.md` known-issues list brought up to date: F-A13 and the driver defects are fixed;
+  F-A14 (numpy) and F-A23b (`--cmp` on `a21h14_n9`) remain open.
+
+### Fixed
+* **F-A33 — the specification misdescribed its own accumulator.** §10.2 said "a signed integer
+  window over `2^[-320, 240]` (4096 bins of 64 bits, or one 384-bit integer in the C path),
+  exact while `|count| < 2^40`". The C path is `__int128` — **128 bits**, not 384 — and the
+  validity condition is on the magnitude of the sum in units, not on the count. The quoted
+  figures describe a proposed binned design and were presented as shipped. Now a table of the
+  three implementations (unbounded Python `int`, 128-bit C `acc46`, proposed binned design) with
+  the condition each actually enforces.
+
 ## Unreleased — F-A32 the exact accumulator wrapped silently
 
 ### Fixed
